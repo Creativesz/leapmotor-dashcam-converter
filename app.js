@@ -90,7 +90,7 @@ function fmtDur(sec) {
 // --- File names ---
 const baseName = (file) => file.name.replace(/\.[^.]+$/, '');
 const endUs = (info) => info.startUs + info.durationSec * 1e6;
-function stamp(us) { // "2026-01-01 14-15-16" or "2026-01-01 02-15-16 PM" (no ':' — not allowed on Windows)
+function stamp(us) { // "2026-01-01 12-00-00" or "2026-01-01 12-00-00 PM" (no ':' — not allowed on Windows)
   const d = new Date(us / 1000), p = (n) => String(n).padStart(2, '0');
   let h = d.getHours(), suffix = '';
   if (hour12) { suffix = h < 12 ? ' AM' : ' PM'; h = h % 12 || 12; }
@@ -103,7 +103,7 @@ function tripName(group) {
   if (settings.names !== 'date') return baseName(group[0].file).replace(/_\d+$/, '') + '_trip.mp4';
   return spanName(group[0].info.startUs, endUs(group[group.length - 1].info));
 }
-function spanName(fromUs, toUs) { // "2026-01-01 14-15-16 to 14-29-38.mp4"
+function spanName(fromUs, toUs) { // "2026-01-01 12-00-00 to 12-15-00.mp4"
   const to = stamp(toUs);
   return `${stamp(fromUs)} to ${to.slice(to.indexOf(' ') + 1)}.mp4`;
 }
@@ -236,7 +236,7 @@ function add(files) {
 }
 
 // Recording time in µs: from the video once checked, before that from the car's file name
-// ("2026-01-01_141516Z+0100_..." is local time plus its UTC offset). Unknown: last.
+// ("2026-01-01_120000Z+0100_..." is local time plus its UTC offset). Unknown: last.
 function timeKey(item) {
   if (item.info && item.info.startUs) return item.info.startUs;
   const m = item.file.name.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)(\d\d)Z([+-])(\d\d)(\d\d)/);

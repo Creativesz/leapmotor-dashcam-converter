@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.jpg" alt="The converter in light mode blending diagonally into dark mode: one merged trip of three clips, and four clips, each with Preview, Download, Save as and Remove buttons" width="820">
+  <img src="docs/screenshot.jpg" alt="The converter in a light and a dark browser window, with the light/dark button at the top right highlighted. Both show one merged trip and the clip list with Preview, Download, Save as and Remove buttons." width="860">
 </p>
 
 ---
@@ -83,7 +83,7 @@ Under the preview, you can save just a part of the clip or trip:
 2. Go to where it should end and click **Set end**.
 3. Click **Download trimmed** (or **Save trimmed as…**¹).
 
-The video is cut without re-encoding, so the quality stays the same. A video can only begin on a keyframe (about one per second), so the trimmed video may start up to a second before the point you chose. Trimmed files get `_trim` added to the original name, or, with date and time names, the start and end time of the part, for example `2026-01-01 14-18-36 to 14-20-06.mp4`.
+The video is cut without re-encoding, so the quality stays the same. A video can only begin on a keyframe (about one per second), so the trimmed video may start up to a second before the point you chose. Trimmed files get `_trim` added to the original name, or, with date and time names, the start and end time of the part, for example `2026-01-01 12-03-00 to 12-04-30.mp4`.
 
 ## Settings
 
@@ -91,15 +91,15 @@ Click **Settings** at the top right of the page. Your choices are remembered in 
 
 | Setting | Options | Example file name |
 |---|---|---|
-| **File names** | Original name from the car *(default)* | `2026-01-01_141516Z+0100_0172.mp4` |
-| | Date and time | `2026-01-01 14-15-16.mp4` |
+| **File names** | Original name from the car *(default)* | `2026-01-01_120000Z+0100_0172.mp4` |
+| | Date and time | `2026-01-01 12-00-00.mp4` |
 | **Time format** | Automatic: follows your device *(default)* | |
-| | 24-hour | `2026-01-01 14-15-16.mp4` |
-| | 12-hour | `2026-01-01 02-15-16 PM.mp4` |
+| | 24-hour | `2026-01-01 12-00-00.mp4` |
+| | 12-hour | `2026-01-01 12-00-00 PM.mp4` |
 
-- **Trips** are named after their start and end time, for example `2026-01-01 14-15-16 to 14-29-38.mp4`. With original names, a trip is called `2026-01-01_141516Z+0100_trip.mp4`.
+- **Trips** are named after their start and end time, for example `2026-01-01 12-00-00 to 12-15-00.mp4`. With original names, a trip is called `2026-01-01_120000Z+0100_trip.mp4`.
 - File names use `-` instead of `:` because `:` isn't allowed in file names on Windows.
-- File names always start with year-month-day, so they sort in recording order. With the 12-hour format, files from the same day don't sort in time order (`02-15-16 PM` comes before `10-00-00 AM`).
+- File names always start with year-month-day, so they sort in recording order. With the 12-hour format, files from the same day don't sort in time order (`01-00-00 PM` comes before `11-00-00 AM`).
 - The time format also changes how times are shown on the page. Dates on the page always follow your device's language, for example `Jan 1, 2026` in the US and `1 jan 2026` in the Netherlands.
 
 ## Supported browsers and devices
@@ -153,11 +153,11 @@ The file is probably damaged or incomplete, for example because the car was swit
 
 ## About the dashcam files
 
-The car stores files named like `2026-01-01_141516Z+0100_0172.h264`:
+The car stores files named like `2026-01-01_120000Z+0100_0172.h264`:
 
 | Part | Meaning |
 |---|---|
-| `2026-01-01_141516` | Start date and time (14:15:16) |
+| `2026-01-01_120000` | Start date and time (12:00:00) |
 | `+0100` | Time zone of the car's clock |
 | `0172` | Number of keyframes in the file (about one per second) |
 
