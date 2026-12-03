@@ -30,6 +30,7 @@
   li .right { display: flex; gap: 12px; align-items: center; }
   li .st { color: var(--muted); font-size: .9rem; }
   li.ok .st { color: var(--ok); } li.err .st { color: var(--err); }
+  video { display: block; width: 100%; border-radius: 8px; margin: -4px 0 12px; background: #000; }
   footer { color: var(--muted); font-size: .85rem; margin-top: 32px; }
   footer a { color: inherit; }
 </style>
@@ -93,11 +94,13 @@
       const { info } = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer()));
       const total = Math.round(info.durationSec), mins = Math.floor(total / 60), secs = String(total % 60).padStart(2, '0');
       st.textContent = `✓ ${info.width}×${info.height} · ${mins}:${secs}`;
-      const btn = document.createElement('button');
-      btn.textContent = 'Download';
-      btn.setAttribute('aria-label', 'Download ' + mp4Name(item.file));
-      btn.onclick = () => download(item);
-      item.li.querySelector('.right').appendChild(btn);
+      for (const [label, fn] of [['Preview', preview], ['Download', download]]) {
+        const btn = document.createElement('button');
+        btn.textContent = label;
+        btn.setAttribute('aria-label', label + ' ' + mp4Name(item.file));
+        btn.onclick = () => fn(item);
+        item.li.querySelector('.right').appendChild(btn);
+      }
       item.state = 'ok';
       item.li.className = 'ok';
     } catch (e) {
@@ -108,9 +111,23 @@
     refresh();
   }
 
-  async function download(item) {
+  async function toUrl(item) {
     const { blobParts } = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer()));
-    const url = URL.createObjectURL(new Blob(blobParts, { type: 'video/mp4' }));
+    return URL.createObjectURL(new Blob(blobParts, { type: 'video/mp4' }));
+  }
+
+  // One shared player, moved under the clicked row; only one preview in memory at a time.
+  const player = document.createElement('video');
+  player.controls = true;
+  async function preview(item) {
+    if (player.src) URL.revokeObjectURL(player.src);
+    player.src = await toUrl(item);
+    item.li.after(player);
+    player.play();
+  }
+
+  async function download(item) {
+    const url = await toUrl(item);
     const a = document.createElement('a');
     a.href = url; a.download = mp4Name(item.file);
     a.click();
