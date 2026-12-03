@@ -270,9 +270,36 @@
     return true;
   }
 
+  // Keeps output time fromSec..toSec of clips (same timeline as mux). A video can only start on a
+  // keyframe, so the cut starts at the last keyframe at or before fromSec (at most ~1 s earlier).
+  // Returns new clips; the originals are not changed.
+  function trim(clips, fromSec, toSec) {
+    const all = clips.flatMap((c) => c.aus);
+    const { pts } = timestamps(all);
+    const at = (i) => pts[i] / TIMESCALE;
+    let a = 0, b = all.length;
+    for (let i = 0; i < all.length && at(i) <= fromSec; i++) if (all[i].key) a = i;
+    for (let i = a + 1; i < all.length; i++) if (at(i) >= toSec) { b = i; break; }
+    const out = [];
+    let base = 0;
+    for (const c of clips) {
+      const lo = Math.max(a - base, 0), hi = Math.min(b - base, c.aus.length);
+      base += c.aus.length;
+      if (lo >= hi) continue;
+      let aus = c.aus.slice(lo, hi), region = c.region;
+      if (region) { // packed: keep only the bytes of the kept frames
+        const s = aus[0].start, last = aus[aus.length - 1];
+        region = region.subarray ? region.subarray(s, last.start + last.size) : region.slice(s, last.start + last.size);
+        aus = aus.map((x) => ({ ...x, start: x.start - s }));
+      }
+      out.push({ ...c, aus, region });
+    }
+    return out;
+  }
+
   function convert(bytes) { const clip = parse(bytes); pack(bytes, clip); return mux([clip]); }
 
-  const api = { convert, parse, pack, mux, parseSPS, seiTimeUs };
+  const api = { convert, parse, pack, mux, trim, parseSPS, seiTimeUs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LeapDashcam = api;
 })(this);

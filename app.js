@@ -69,7 +69,7 @@ for (const key of Object.keys(settings)) {
   });
 }
 
-// Dates are shown in the device's own language format (e.g. US: Dec 3, 2026); file names always
+// Dates are shown in the device's own language format (e.g. US: Jan 1, 2026); file names always
 // use year-month-day so they sort correctly.
 let dateFmt, tripFmt, timeFmt, hour12;
 function applyClock() {
@@ -89,7 +89,7 @@ function fmtDur(sec) {
 // --- File names ---
 const baseName = (file) => file.name.replace(/\.[^.]+$/, '');
 const endUs = (info) => info.startUs + info.durationSec * 1e6;
-function stamp(us) { // "2026-12-03 14-15-16" or "2026-12-03 02-15-16 PM" (no ':' — not allowed on Windows)
+function stamp(us) { // "2026-01-01 14-15-16" or "2026-01-01 02-15-16 PM" (no ':' — not allowed on Windows)
   const d = new Date(us / 1000), p = (n) => String(n).padStart(2, '0');
   let h = d.getHours(), suffix = '';
   if (hour12) { suffix = h < 12 ? ' AM' : ' PM'; h = h % 12 || 12; }
@@ -100,8 +100,11 @@ function clipName(item) {
 }
 function tripName(group) {
   if (settings.names !== 'date') return baseName(group[0].file).replace(/_\d+$/, '') + '_trip.mp4';
-  const to = stamp(endUs(group[group.length - 1].info));
-  return `${stamp(group[0].info.startUs)} to ${to.slice(to.indexOf(' ') + 1)}.mp4`;
+  return spanName(group[0].info.startUs, endUs(group[group.length - 1].info));
+}
+function spanName(fromUs, toUs) { // "2026-01-01 14-15-16 to 14-29-38.mp4"
+  const to = stamp(toUs);
+  return `${stamp(fromUs)} to ${to.slice(to.indexOf(' ') + 1)}.mp4`;
 }
 
 // --- Rows: state icon | title + subline | length | actions ---
@@ -238,7 +241,8 @@ async function check(item) {
 }
 
 // --- Building and saving ---
-async function toBlob(files) {
+// Parsed clips keep only frame positions; the video data sits in Blobs or the original files.
+async function readClips(files) {
   const clips = [];
   for (const file of files) {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -251,13 +255,15 @@ async function toBlob(files) {
     }
     clips.push(clip);
   }
-  return new Blob(LeapDashcam.mux(clips).blobParts, { type: 'video/mp4' });
+  return clips;
 }
+const mp4 = (clips) => new Blob(LeapDashcam.mux(clips).blobParts, { type: 'video/mp4' });
+const toBlob = async (files) => mp4(await readClips(files));
 
 // Disables the row's buttons and shows "Preparing…" on the one that was used.
 async function withBusy(li, act, fn) {
-  const btns = li.querySelectorAll('.actions .btn');
-  const btn = li.querySelector(`.actions .btn[data-act="${act}"]`);
+  const btns = li.querySelectorAll('.btn[data-act]');
+  const btn = li.querySelector(`.btn[data-act="${act}"]`);
   const html = btn.innerHTML;
   btns.forEach((b) => { b.disabled = true; });
   btn.innerHTML = ICON.spinSmall + '<span>Preparing…</span>';
@@ -337,6 +343,49 @@ previewBox.appendChild(player);
 previewBox.querySelector('.btn').onclick = closePreview;
 let previewSeq = 0;
 
+// --- Trim: cut the previewed clip or trip, without re-encoding ---
+const trimBar = document.createElement('div');
+trimBar.className = 'trim';
+trimBar.innerHTML = '<span class="trange">Trim <b></b> – <b></b></span><div class="tbtns"></div>'
+  + '<p class="thint">Play or scrub to a moment and click <b>Set start</b> or <b>Set end</b>. The cut begins at the nearest keyframe, up to a second earlier.</p>';
+previewBox.appendChild(trimBar);
+let cur = null; // { clips, name, from, to } of the video in the player
+const [fromEl, toEl] = trimBar.querySelectorAll('.trange b');
+function paintTrim() { fromEl.textContent = fmtDur(cur.from); toEl.textContent = fmtDur(cur.to); }
+function setTrim(which) {
+  const t = player.currentTime;
+  if (which === 'from' ? t >= cur.to : t <= cur.from) { alert('The end must be after the start.'); return; }
+  cur[which] = t;
+  paintTrim();
+}
+function trimmed() {
+  const out = LeapDashcam.mux(LeapDashcam.trim(cur.clips, cur.from, cur.to));
+  const { startUs } = out.info;
+  const name = settings.names === 'date' && startUs ? spanName(startUs, endUs(out.info)) : cur.name.replace(/\.mp4$/, '_trim.mp4');
+  return { blob: new Blob(out.blobParts, { type: 'video/mp4' }), name };
+}
+const trimActions = [
+  ['tstart', 'Set start', '', () => setTrim('from')],
+  ['tend', 'Set end', '', () => setTrim('to')],
+  ['tdl', 'Download trimmed', ICON.download, () => withBusy(previewBox, 'tdl', async () => { const t = trimmed(); downloadBlob(t.blob, t.name); })],
+];
+if (canSaveAs) {
+  trimActions.push(['tsave', 'Save trimmed as…', ICON.folder, () => withBusy(previewBox, 'tsave', async () => {
+    const t = trimmed(); // built before the dialog opens, so the click still counts as user input
+    await writeTo(await showSaveFilePicker({ suggestedName: t.name, types: [MP4_TYPE] }), t.blob);
+  })]);
+}
+for (const [act, text, icon, fn] of trimActions) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn';
+  btn.dataset.act = act;
+  btn.innerHTML = icon + '<span></span>';
+  btn.lastChild.textContent = text;
+  btn.onclick = fn;
+  trimBar.querySelector('.tbtns').appendChild(btn);
+}
+
 function closePreview() {
   previewSeq++; // also cancels a preview that is still being prepared
   player.pause();
@@ -344,15 +393,20 @@ function closePreview() {
   player.removeAttribute('src');
   player.load(); // releases the video
   previewBox.remove();
+  cur = null;
 }
 function preview(files, name, li, act) {
   const seq = ++previewSeq;
   return withBusy(li, act, async () => {
-    const url = URL.createObjectURL(await toBlob(files));
+    const clips = await readClips(files);
+    const out = LeapDashcam.mux(clips);
+    const url = URL.createObjectURL(new Blob(out.blobParts, { type: 'video/mp4' }));
     // A later click won the race: drop this result so the last-clicked video is the one shown.
     if (seq !== previewSeq) { URL.revokeObjectURL(url); return; }
     if (player.src) URL.revokeObjectURL(player.src);
     player.src = url;
+    cur = { clips, name, from: 0, to: out.info.durationSec };
+    paintTrim();
     previewBox.querySelector('.ptitle').textContent = li.querySelector('.title').textContent;
     li.after(previewBox);
     player.play().catch(() => {}); // autoplay may be blocked; the controls still work

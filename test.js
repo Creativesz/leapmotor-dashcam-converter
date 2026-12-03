@@ -2,7 +2,7 @@
 // Checks each file, packed vs. unpacked output, merging, and the >4 GB (co64) path with fake data.
 const fs = require('fs');
 const assert = require('assert');
-const { convert, parse, pack, mux } = require('./converter.js');
+const { convert, parse, pack, mux, trim } = require('./converter.js');
 
 const toBuf = (parts) => Buffer.concat(parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.length)));
 
@@ -62,3 +62,16 @@ const { types, head } = topBoxes(mux([fake]).blobParts);
 assert.deepStrictEqual(types, ['ftyp', 'moov', 'mdat']);
 assert(head.includes('co64') && !head.includes('stco'), 'uses 64-bit offsets');
 console.log('OK >4GB co64');
+
+// Trim across clip boundaries (mixed packed/unpacked): starts on a keyframe, frames equal the untrimmed ones.
+const from = merged.info.durationSec - 200, to = merged.info.durationSec - 150; // spans the last clip boundary
+const cut = mux(trim(mixed, from, to));
+const t = samples(cut);
+const first = b.findIndex((s) => s.equals(t[0]));
+assert(first >= 0, 'trimmed start found in original');
+assert.strictEqual(cut.info.frames, t.length);
+t.forEach((s, i) => assert(s.equals(b[first + i]), `trimmed sample ${i} differs`));
+assert(clips.flatMap((c) => c.aus)[first].key, 'starts on a keyframe');
+assert(cut.info.durationSec >= to - from && cut.info.durationSec <= to - from + 2, `trim length ${cut.info.durationSec}`);
+assert(cut.info.startUs > merged.info.startUs, 'trimmed file keeps its real recording time');
+console.log('OK trim', cut.info.durationSec + 's', t.length, 'frames');

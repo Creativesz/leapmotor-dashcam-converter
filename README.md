@@ -48,6 +48,7 @@
 | ⏱️ **Correct speed** | Uses the timestamp the car stores in every frame, so 3 minutes of driving is exactly 3 minutes of video. |
 | 🚗 **Trips** | Clips recorded back to back are merged into one video per trip. |
 | 👀 **Preview** | Watch any clip or trip in the page before saving it, and see when it was recorded. |
+| ✂️ **Trim** | Save only the part you need, still lossless. |
 | 📱 **Any device** | Computer, phone or tablet. Dates appear in your device's own format. |
 | 🌗 **Light and dark mode** | Follows your device, or switch with the button at the top right. |
 
@@ -66,7 +67,7 @@
 
 | Button | What it does |
 |---|---|
-| **Preview** | Plays the clip or trip in the page. Use **✕ Close preview** to close it. |
+| **Preview** | Plays the clip or trip in the page, with the [trim](#trimming) controls below it. Use **✕ Close preview** to close it. |
 | **Download** | Saves the `.mp4` to your Downloads folder. |
 | **Save as…** | Lets you pick the folder and file name yourself.¹ |
 | **Download all** | Downloads every clip as a separate `.mp4`. Your browser may ask once to allow multiple downloads. |
@@ -74,22 +75,32 @@
 
 ¹ Only in Chrome and Edge on a computer. Other browsers don't support choosing a location, so these buttons are hidden there.
 
+### Trimming
+
+Under the preview, you can save just a part of the clip or trip:
+
+1. Play or scrub to where the part should begin and click **Set start**.
+2. Go to where it should end and click **Set end**.
+3. Click **Download trimmed** (or **Save trimmed as…**¹).
+
+The video is cut without re-encoding, so the quality stays the same. A video can only begin on a keyframe (about one per second), so the trimmed video may start up to a second before the point you chose. Trimmed files get `_trim` added to the original name, or, with date and time names, the start and end time of the part, for example `2026-01-01 14-18-36 to 14-20-06.mp4`.
+
 ## Settings
 
 Click **Settings** at the top right of the page. Your choices are remembered in this browser, just like your light or dark mode choice.
 
 | Setting | Options | Example file name |
 |---|---|---|
-| **File names** | Original name from the car *(default)* | `2026-12-03_141516Z+0100_0172.mp4` |
-| | Date and time | `2026-12-03 14-15-16.mp4` |
+| **File names** | Original name from the car *(default)* | `2026-01-01_141516Z+0100_0172.mp4` |
+| | Date and time | `2026-01-01 14-15-16.mp4` |
 | **Time format** | Automatic: follows your device *(default)* | |
-| | 24-hour | `2026-12-03 14-15-16.mp4` |
-| | 12-hour | `2026-12-03 02-15-16 PM.mp4` |
+| | 24-hour | `2026-01-01 14-15-16.mp4` |
+| | 12-hour | `2026-01-01 02-15-16 PM.mp4` |
 
-- **Trips** are named after their start and end time, for example `2026-12-03 14-15-16 to 14-29-38.mp4`. With original names, a trip is called `2026-12-03_141516Z+0100_trip.mp4`.
+- **Trips** are named after their start and end time, for example `2026-01-01 14-15-16 to 14-29-38.mp4`. With original names, a trip is called `2026-01-01_141516Z+0100_trip.mp4`.
 - File names use `-` instead of `:` because `:` isn't allowed in file names on Windows.
 - File names always start with year-month-day, so they sort in recording order. With the 12-hour format, files from the same day don't sort in time order (`02-15-16 PM` comes before `10-00-00 AM`).
-- The time format also changes how times are shown on the page. Dates on the page always follow your device's language, for example `Dec 3, 2026` in the US and `3 dec 2026` in the Netherlands.
+- The time format also changes how times are shown on the page. Dates on the page always follow your device's language, for example `Jan 1, 2026` in the US and `1 jan 2026` in the Netherlands.
 
 ## Supported browsers and devices
 
@@ -142,11 +153,11 @@ The file is probably damaged or incomplete, for example because the car was swit
 
 ## About the dashcam files
 
-The car stores files named like `2026-12-03_141516Z+0100_0172.h264`:
+The car stores files named like `2026-01-01_141516Z+0100_0172.h264`:
 
 | Part | Meaning |
 |---|---|
-| `2026-12-03_141516` | Start date and time (14:15:16) |
+| `2026-01-01_141516` | Start date and time (14:15:16) |
 | `+0100` | Time zone of the car's clock |
 | `0172` | Number of keyframes in the file (about one per second) |
 
@@ -174,7 +185,7 @@ To run the self-check (Node.js 18 or newer):
 node test.js path/to/*.h264
 ```
 
-It converts every file, checks that the fast and the basic conversion produce identical frames, merges all files into one trip, and checks the >4 GB file layout.
+It converts every file, checks that the fast and the basic conversion produce identical frames, merges all files into one trip, checks trimming across clips, and checks the >4 GB file layout.
 
 To try the page locally, open `index.html` in your browser. No server is needed.
 
