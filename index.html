@@ -13,23 +13,28 @@
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 32px 16px; }
   h1 { font-size: 1.6rem; margin: 0 0 4px; }
-  p.sub { color: var(--muted); margin: 0 0 24px; }
+  h2 { font-size: 1.15rem; margin: 28px 0 4px; }
+  p.sub, p.hint { color: var(--muted); margin: 0 0 24px; }
+  p.hint { margin-bottom: 12px; font-size: .9rem; }
   #drop { display: block; border: 2px dashed var(--line); border-radius: 12px; background: var(--card); padding: 40px 16px; text-align: center; cursor: pointer; }
   #drop.over, #drop:focus-within { border-color: var(--accent); }
   #drop strong { color: var(--accent); }
   #drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  #bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 24px 0 8px; }
-  #bar[hidden] { display: none; }
+  .touch { display: none; }
+  @media (hover: none) { .touch { display: inline; } .mouse { display: none; } }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 24px 0 8px; }
+  [hidden] { display: none !important; }
   #summary { color: var(--muted); }
-  button { font: inherit; border-radius: 6px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+  button { font: inherit; border-radius: 6px; padding: 6px 14px; min-height: 40px; cursor: pointer; border: 1px solid var(--accent); background: transparent; color: var(--accent); }
   button.primary { background: var(--accent); color: #fff; }
   button:disabled { opacity: .45; cursor: default; }
   ul { list-style: none; padding: 0; margin: 0; }
-  li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; display: flex; gap: 8px 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
   li .name { font-family: ui-monospace, Consolas, monospace; font-size: .9rem; word-break: break-all; }
-  li .right { display: flex; gap: 12px; align-items: center; }
+  li .right { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
   li .st { color: var(--muted); font-size: .9rem; }
   li.ok .st { color: var(--ok); } li.err .st { color: var(--err); }
+  @media (max-width: 600px) { li .st { flex-basis: 100%; } }
   video { display: block; width: 100%; border-radius: 8px; margin: -4px 0 12px; background: #000; }
   footer { color: var(--muted); font-size: .85rem; margin-top: 32px; }
   footer a { color: inherit; }
@@ -38,69 +43,117 @@
 <body>
 <main>
   <h1>Leapmotor Dashcam Converter</h1>
-  <p class="sub">Convert the dashcam’s .h264 files to .mp4 that plays everywhere. Lossless and fast. Your videos never leave your computer.</p>
+  <p class="sub">Convert the dashcam’s .h264 files to .mp4 that plays everywhere. Lossless and fast. Your videos never leave your device.</p>
   <label id="drop">
-    <input id="pick" type="file" accept=".h264,.264" multiple>
-    <span>Drop <strong>.h264</strong> files here, or <strong>click to choose</strong></span>
+    <!-- No accept filter: iOS and Android grey out the unknown .h264 type. Files are filtered by name below. -->
+    <input id="pick" type="file" multiple>
+    <span class="mouse">Drop <strong>.h264</strong> files here, or <strong>click to choose</strong></span>
+    <span class="touch"><strong>Tap to choose .h264 files</strong></span>
   </label>
-  <div id="bar" hidden>
-    <span id="summary" aria-live="polite"></span>
-    <button id="all" class="primary" disabled>Download all</button>
-  </div>
-  <ul id="list"></ul>
+
+  <section id="tripsBox" hidden>
+    <h2>Trips</h2>
+    <p class="hint">Clips recorded back to back, merged into one video.</p>
+    <ul id="trips"></ul>
+  </section>
+
+  <section id="filesBox" hidden>
+    <div class="bar">
+      <span id="summary" aria-live="polite"></span>
+      <button id="all" class="primary" disabled>Download all</button>
+    </div>
+    <ul id="list"></ul>
+  </section>
+
   <footer>Runs entirely in your browser — nothing is uploaded. Free &amp; <a href="https://github.com/Creativesz/leapmotor-dashcam-converter">open source</a>. Tested with the B05; should work with other Leapmotor models.</footer>
 </main>
 <script src="converter.js"></script>
 <script>
-  const list = document.getElementById('list');
-  const drop = document.getElementById('drop');
-  const bar = document.getElementById('bar');
-  const summary = document.getElementById('summary');
-  const allBtn = document.getElementById('all');
+  const $ = (id) => document.getElementById(id);
+  const list = $('list'), trips = $('trips'), drop = $('drop'), summary = $('summary'), allBtn = $('all');
+  const TRIP_GAP_US = 10e6; // clips less than 10 s apart belong to the same trip
   const items = [];
   let queue = Promise.resolve();
 
-  function mp4Name(file) { return file.name.replace(/\.[^.]+$/, '') + '.mp4'; }
+  const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+  const timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+  function fmtDur(sec) {
+    const t = Math.round(sec), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = String(t % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+  }
+  const baseName = (file) => file.name.replace(/\.[^.]+$/, '');
+
+  function row(name, status) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="name"></span><span class="right"><span class="st"></span></span>';
+    li.querySelector('.name').textContent = name;
+    li.querySelector('.st').textContent = status;
+    return li;
+  }
+
+  function addButtons(li, files, outName) {
+    for (const [label, fn] of [['Preview', preview], ['Download', download]]) {
+      const btn = document.createElement('button');
+      btn.textContent = label;
+      btn.setAttribute('aria-label', label + ' ' + outName);
+      btn.onclick = () => fn(files, outName, li);
+      li.querySelector('.right').appendChild(btn);
+    }
+  }
 
   function refresh() {
     const done = items.filter((i) => i.state === 'ok').length;
     const failed = items.filter((i) => i.state === 'err').length;
     const busy = items.length - done - failed;
     summary.textContent = `${items.length} file${items.length === 1 ? '' : 's'} · ${done} ready` +
-      (failed ? ` · ${failed} failed` : '') + (busy ? ` · ${busy} converting…` : '');
-    bar.hidden = !items.length;
+      (failed ? ` · ${failed} failed` : '') + (busy ? ` · ${busy} checking…` : '');
+    $('filesBox').hidden = !items.length;
     allBtn.disabled = busy > 0 || done === 0;
+    if (!busy) renderTrips();
+  }
+
+  function renderTrips() {
+    const timed = items.filter((i) => i.state === 'ok' && i.info.startUs).sort((a, b) => a.info.startUs - b.info.startUs);
+    const groups = [];
+    let prevEnd = -Infinity;
+    for (const it of timed) {
+      if (it.info.startUs - prevEnd > TRIP_GAP_US) groups.push([]);
+      groups[groups.length - 1].push(it);
+      prevEnd = it.info.startUs + it.info.durationSec * 1e6;
+    }
+    if (player.closest('#trips')) player.remove();
+    trips.replaceChildren();
+    for (const g of groups.filter((g) => g.length > 1)) {
+      const first = g[0].info, last = g[g.length - 1].info;
+      const endUs = last.startUs + last.durationSec * 1e6;
+      const li = row(`${dateFmt.format(first.startUs / 1000)} – ${timeFmt.format(endUs / 1000)}`,
+        `${g.length} clips · ${fmtDur((endUs - first.startUs) / 1e6)}`);
+      li.className = 'ok';
+      addButtons(li, g.map((i) => i.file), baseName(g[0].file).replace(/_\d+$/, '') + '_trip.mp4');
+      trips.appendChild(li);
+    }
+    $('tripsBox').hidden = !trips.children.length;
   }
 
   function add(files) {
     [...files].filter((f) => /\.(h264|264)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name)).forEach((file) => {
-      const li = document.createElement('li');
-      li.innerHTML = '<span class="name"></span><span class="right"><span class="st">waiting…</span></span>';
-      li.querySelector('.name').textContent = file.name;
-      list.appendChild(li);
-      const item = { file, li, state: 'wait' };
+      if (items.some((i) => i.file.name === file.name && i.file.size === file.size)) return;
+      const item = { file, li: row(file.name, 'waiting…'), state: 'wait' };
+      list.appendChild(item.li);
       items.push(item);
       queue = queue.then(() => check(item));
     });
     refresh();
   }
 
-  // Convert once to validate and show info, then drop the result. Downloads re-convert on demand
-  // (~1 s per file), so a whole USB stick doesn't have to fit in memory at once.
   async function check(item) {
     const st = item.li.querySelector('.st');
-    st.textContent = 'converting…';
+    st.textContent = 'checking…';
     try {
       const { info } = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer()));
-      const total = Math.round(info.durationSec), mins = Math.floor(total / 60), secs = String(total % 60).padStart(2, '0');
-      st.textContent = `✓ ${info.width}×${info.height} · ${mins}:${secs}`;
-      for (const [label, fn] of [['Preview', preview], ['Download', download]]) {
-        const btn = document.createElement('button');
-        btn.textContent = label;
-        btn.setAttribute('aria-label', label + ' ' + mp4Name(item.file));
-        btn.onclick = () => fn(item);
-        item.li.querySelector('.right').appendChild(btn);
-      }
+      item.info = info;
+      st.textContent = '✓ ' + (info.startUs ? dateFmt.format(info.startUs / 1000) + ' · ' : '') + fmtDur(info.durationSec);
+      addButtons(item.li, [item.file], baseName(item.file) + '.mp4');
       item.state = 'ok';
       item.li.className = 'ok';
     } catch (e) {
@@ -111,39 +164,61 @@
     refresh();
   }
 
-  async function toUrl(item) {
-    const { blobParts } = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer()));
-    return URL.createObjectURL(new Blob(blobParts, { type: 'video/mp4' }));
+  // Builds the MP4 on demand. Video data stays in the source files (Blob slices), so long trips
+  // and full USB sticks don't have to fit in memory — important on phones.
+  async function toUrl(files) {
+    const clips = [];
+    for (const file of files) {
+      const clip = LeapDashcam.parse(new Uint8Array(await file.arrayBuffer()));
+      for (const au of clip.aus) au.nals = au.nals.map((n) => file.slice(n.byteOffset, n.byteOffset + n.length));
+      clips.push(clip);
+    }
+    return URL.createObjectURL(new Blob(LeapDashcam.mux(clips).blobParts, { type: 'video/mp4' }));
+  }
+
+  async function withBusy(li, fn) {
+    const btns = li.querySelectorAll('button'), st = li.querySelector('.st'), text = st.textContent;
+    btns.forEach((b) => { b.disabled = true; });
+    st.textContent = 'preparing…'; // ~1 s per clip, so a long trip takes a while
+    try { await fn(); } catch (e) { alert('Error: ' + e.message); } finally {
+      btns.forEach((b) => { b.disabled = false; });
+      st.textContent = text;
+    }
   }
 
   // One shared player, moved under the clicked row; only one preview in memory at a time.
   const player = document.createElement('video');
   player.controls = true;
-  async function preview(item) {
-    if (player.src) URL.revokeObjectURL(player.src);
-    player.src = await toUrl(item);
-    item.li.after(player);
-    player.play();
+  player.playsInline = true;
+  function preview(files, name, li) {
+    return withBusy(li, async () => {
+      if (player.src) URL.revokeObjectURL(player.src);
+      player.src = await toUrl(files);
+      li.after(player);
+      player.play().catch(() => {}); // autoplay may be blocked; the controls still work
+    });
   }
 
-  async function download(item) {
-    const url = await toUrl(item);
-    const a = document.createElement('a');
-    a.href = url; a.download = mp4Name(item.file);
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  function download(files, name, li) {
+    return withBusy(li, async () => {
+      const url = await toUrl(files);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    });
   }
 
   allBtn.onclick = async () => {
     allBtn.disabled = true;
     for (const item of items.filter((i) => i.state === 'ok')) {
-      await download(item);
+      await download([item.file], baseName(item.file) + '.mp4', item.li);
       await new Promise((r) => setTimeout(r, 500)); // browsers drop downloads fired too quickly in a row
     }
     refresh();
   };
 
-  document.getElementById('pick').addEventListener('change', (e) => { add(e.target.files); e.target.value = ''; });
+  $('pick').addEventListener('change', (e) => { add(e.target.files); e.target.value = ''; });
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); });

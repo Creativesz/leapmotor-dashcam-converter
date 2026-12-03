@@ -115,13 +115,12 @@
     const exact = aus.every((a) => a.ts !== null);
     const step = TIMESCALE / FALLBACK_FPS;
     if (!exact) return { pts: aus.map((_, i) => Math.round(i * step)), exact };
-    const t0 = aus[0].ts;
-    let prev = -1;
-    // Keep strictly increasing; cap one frame at 1s so a car-clock jump can't freeze the video.
-    const pts = aus.map((a) => {
-      const p = Math.round(((a.ts - t0) * TIMESCALE) / 1e6);
-      prev = prev < 0 ? 0 : Math.min(Math.max(p, prev + 1), prev + TIMESCALE);
-      return prev;
+    // Frame gaps clamped to [1 tick, 1 s]: keeps time increasing, and a parked car or clock jump
+    // between clips shows as a 1 s pause instead of a long freeze.
+    let pos = 0;
+    const pts = aus.map((a, i) => {
+      if (i) pos += Math.min(Math.max(Math.round(((a.ts - aus[i - 1].ts) * TIMESCALE) / 1e6), 1), TIMESCALE);
+      return pos;
     });
     return { pts, exact };
   }
@@ -142,6 +141,10 @@
   function fullbox(type, version, flags, ...parts) { return box(type, u32((version << 24) | flags), ...parts); }
   const MATRIX = cat([u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)]);
 
+  function u64(v) { return cat([u32(Math.floor(v / 2 ** 32)), u32(v >>> 0)]); }
+  // A NAL is a Uint8Array, or a Blob (file slice) when the caller wants to keep data out of memory.
+  function len(n) { return n.size ?? n.length; }
+
   function moov(info, sizes, offsets, durations, keys, mp4Time, durMs, durTicks) {
     const { sps, pps, w, h, spsInfo } = info;
     const avcC = box('avcC', u8(1, spsInfo.profile, spsInfo.compat, spsInfo.level, 0xff, 0xe1),
@@ -160,7 +163,9 @@
       fullbox('stss', 0, 0, u32(keys.length), ...keys.map((k) => u32(k + 1))),
       fullbox('stsc', 0, 0, u32(1), u32(1), u32(1), u32(1)),
       fullbox('stsz', 0, 0, u32(0), u32(sizes.length), ...sizes.map(u32)),
-      fullbox('stco', 0, 0, u32(offsets.length), ...offsets.map(u32)));
+      info.big
+        ? fullbox('co64', 0, 0, u32(offsets.length), ...offsets.map(u64))
+        : fullbox('stco', 0, 0, u32(offsets.length), ...offsets.map(u32)));
     const minf = box('minf',
       fullbox('vmhd', 0, 1, zeros(8)),
       box('dinf', fullbox('dref', 0, 0, u32(1), fullbox('url ', 0, 1))),
@@ -176,42 +181,57 @@
     return box('moov', mvhd, box('trak', tkhd, mdia));
   }
 
-  // Input: Uint8Array of a .h264 file. Output: { blobParts, info } where blobParts form a fast-start MP4.
-  function convert(bytes) {
+  // Parse one .h264 file (Uint8Array) into frames. NALs are subarrays of `bytes`.
+  function parse(bytes) {
     const { aus, sps, pps } = accessUnits(splitNals(bytes));
     if (!aus.length || !sps || !pps) throw new Error('No H.264 video found in this file');
+    return { aus, sps: sps.slice(), pps: pps.slice() };
+  }
+
+  // Mux one or more parsed clips (in play order) into one MP4. Output: { blobParts, info }, a fast-start MP4.
+  function mux(clips) {
+    const { sps, pps } = clips[0];
+    for (const c of clips) {
+      if (c.sps.length !== sps.length || c.sps.some((v, i) => v !== sps[i])) {
+        throw new Error('These clips have different video settings and cannot be merged');
+      }
+    }
+    const aus = clips.flatMap((c) => c.aus);
     const spsInfo = parseSPS(sps);
     const { pts, exact } = timestamps(aus);
     const durations = pts.map((p, i) => (i + 1 < pts.length ? pts[i + 1] - p : (pts.length > 1 ? pts[i] - pts[i - 1] : TIMESCALE / FALLBACK_FPS)));
     const durTicks = pts[pts.length - 1] + durations[durations.length - 1];
+    if (durTicks > 0xffffffff) throw new Error('Video too long (over 13 hours)');
     const durMs = Math.round((durTicks * 1000) / TIMESCALE);
     const startUs = exact ? aus[0].ts : Date.now() * 1000;
     const mp4Time = Math.floor(startUs / 1e6) + 2082844800; // seconds since 1904
 
-    const sizes = aus.map((a) => a.nals.reduce((s, n) => s + 4 + n.length, 0));
-    const mdatSize = 8 + sizes.reduce((s, v) => s + v, 0);
-    if (mdatSize > 0xffffffff) throw new Error('File too large (>4 GB)');
+    const sizes = aus.map((a) => a.nals.reduce((s, n) => s + 4 + len(n), 0));
+    const payload = sizes.reduce((s, v) => s + v, 0);
     const keys = [];
     aus.forEach((a, i) => { if (a.key) keys.push(i); });
-    const info = { sps, pps, spsInfo, w: spsInfo.width, h: spsInfo.height };
-
     const ftyp = box('ftyp', str('isom'), u32(512), str('isomiso2avc1mp41'));
+    // Files over 4 GB need 64-bit chunk offsets (co64) and a 64-bit mdat size. The margin covers moov.
+    const big = ftyp.length + 16 + payload + sizes.length * 40 + 1e6 > 0xffffffff;
+    const info = { sps, pps, spsInfo, w: spsInfo.width, h: spsInfo.height, big };
     const offsetsFrom = (base) => { let o = base; return sizes.map((s) => { const r = o; o += s; return r; }); };
+    const mdatHead = big ? cat([u32(1), str('mdat'), u64(16 + payload)]) : cat([u32(8 + payload), str('mdat')]);
     // moov size doesn't depend on offset values, so build once to measure, then for real.
     const probe = moov(info, sizes, offsetsFrom(0), durations, keys, mp4Time, durMs, durTicks);
-    const head = ftyp.length + probe.length + 8;
+    const head = ftyp.length + probe.length + mdatHead.length;
     const moovBox = moov(info, sizes, offsetsFrom(head), durations, keys, mp4Time, durMs, durTicks);
-    if (head + mdatSize - 8 > 0xffffffff) throw new Error('File too large (>4 GB)');
 
-    const blobParts = [ftyp, moovBox, cat([u32(mdatSize), str('mdat')])];
-    for (const a of aus) for (const n of a.nals) { blobParts.push(u32(n.length), n); }
+    const blobParts = [ftyp, moovBox, mdatHead];
+    for (const a of aus) for (const n of a.nals) { blobParts.push(u32(len(n)), n); }
     return {
       blobParts,
       info: { width: info.w, height: info.h, frames: aus.length, durationSec: durMs / 1000, exactTiming: exact, startUs: exact ? startUs : null },
     };
   }
 
-  const api = { convert, parseSPS, seiTimeUs };
+  function convert(bytes) { return mux([parse(bytes)]); }
+
+  const api = { convert, parse, mux, parseSPS, seiTimeUs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LeapDashcam = api;
 })(this);

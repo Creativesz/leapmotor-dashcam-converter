@@ -8,14 +8,16 @@ Convert the raw `.h264` dashcam recordings from a Leapmotor (tested with the **B
 - Your videos **never leave your computer**: everything runs locally in your browser.
 - **Lossless and fast**: the video is not re-encoded, only repackaged (about a second per file).
 - **Correct speed**: uses the timestamp the car stores in every frame, so a 3-minute clip is exactly 3 minutes (no fast-forward effect, no guessing at 25 fps).
-- The MP4 keeps the recording date and time.
+- **Trips**: clips recorded back to back are merged into one video per trip.
+- **Preview** any clip or trip right in the page, and see when each was recorded.
+- Works on computers, phones and tablets.
 
 ## How to use
 
-1. Plug the car's USB stick into your computer.
-2. Open the page above (Chrome, Edge, Firefox or Safari).
-3. Drag the `.h264` files onto the page, or click to choose them.
-4. All files are converted and checked first. Then click **Download all**, or download files one by one. Each `.mp4` keeps the original name.
+1. Plug the car's USB stick into your computer, phone or tablet (USB-C phones can read most sticks directly).
+2. Open the page above.
+3. Drag the `.h264` files onto the page, or click/tap to choose them.
+4. All files are checked first. Then download a whole **trip**, use **Download all**, or download files one by one.
 
 Offline? Download this repository (green **Code** button → **Download ZIP**), unzip it and double-click `index.html`.
 
@@ -30,7 +32,7 @@ The car writes files like `2026-12-03_141516Z+0100_0172.h264`: start time, timez
 `converter.js` holds all the logic (Annex-B parsing, SPS parsing, MP4 muxing) with no dependencies. `index.html` is the UI. Self-check against a real recording:
 
 ```
-node test.js path/to/recording.h264 out.mp4
+node test.js path/to/*.h264
 ```
 
 Inspired by [Benny93/leapmotor-dashcam-converter](https://github.com/Benny93/leapmotor-dashcam-converter) for the C10.
