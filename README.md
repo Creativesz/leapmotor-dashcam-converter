@@ -17,10 +17,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.jpg">
-    <img src="docs/screenshot-light.jpg" alt="The converter with one merged trip and three clips, each with Preview, Download and Save as buttons" width="720">
-  </picture>
+  <img src="docs/screenshot.jpg" alt="The converter in light mode blending diagonally into dark mode: one merged trip of three clips, and four clips, each with Preview, Download, Save as and Remove buttons" width="820">
 </p>
 
 ---
@@ -47,6 +44,7 @@
 | ⚡ **Lossless and fast** | The video is repackaged, not re-encoded: same quality, a fraction of a second per clip. |
 | ⏱️ **Correct speed** | Uses the timestamp the car stores in every frame, so 3 minutes of driving is exactly 3 minutes of video. |
 | 🚗 **Trips** | Clips recorded back to back are merged into one video per trip. |
+| 🗂️ **Tidy list** | Clips are always sorted by recording time, also when you add more later. Remove the ones you don't need. |
 | 👀 **Preview** | Watch any clip or trip in the page before saving it, and see when it was recorded. |
 | ✂️ **Trim** | Save only the part you need, still lossless. |
 | 📱 **Any device** | Computer, phone or tablet. Dates appear in your device's own format. |
