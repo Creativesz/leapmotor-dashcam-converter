@@ -8,10 +8,12 @@ let queue = Promise.resolve();
 
 // --- Settings (remembered in this browser) ---
 const canSaveAs = 'showSaveFilePicker' in window; // Chrome/Edge on desktop
-const settings = { names: 'original', clock: 'auto', save: 'download' };
-try { Object.assign(settings, JSON.parse(localStorage.getItem('settings') || '{}')); } catch (e) { /* private mode */ }
-if (!canSaveAs) settings.save = 'download';
-$('saveRow').hidden = !canSaveAs;
+$('saveAll').hidden = !canSaveAs;
+const settings = { names: 'original', clock: 'auto' };
+try {
+  const stored = JSON.parse(localStorage.getItem('settings') || '{}');
+  for (const key of Object.keys(settings)) if (typeof stored[key] === 'string') settings[key] = stored[key];
+} catch (e) { /* private mode or bad data */ }
 for (const key of Object.keys(settings)) {
   const el = $('set-' + key);
   el.value = settings[key];
@@ -71,7 +73,9 @@ function row(name, status) {
 // getName is called at click time, so a changed setting applies right away.
 function addButtons(li, files, getName) {
   const label = li.querySelector('.name').textContent;
-  for (const [text, fn] of [['Preview', preview], ['Download', save]]) {
+  const actions = [['Preview', preview], ['Download', download]];
+  if (canSaveAs) actions.push(['Save as…', saveAs]);
+  for (const [text, fn] of actions) {
     const btn = document.createElement('button');
     btn.textContent = text;
     btn.setAttribute('aria-label', `${text} ${label}`);
@@ -92,7 +96,7 @@ function refresh() {
   summary.textContent = `${items.length} file${items.length === 1 ? '' : 's'} · ${done} ready` +
     (failed ? ` · ${failed} failed` : '') + (busy ? ` · ${busy} checking…` : '');
   $('filesBox').hidden = !items.length;
-  allBtn.disabled = busy > 0 || done === 0;
+  allBtn.disabled = $('saveAll').disabled = busy > 0 || done === 0;
   if (!busy) renderTrips();
 }
 
@@ -110,7 +114,7 @@ function renderTrips() {
     groups[groups.length - 1].push(it);
     prevEnd = endUs(it.info);
   }
-  if (player.closest('#trips')) { player.pause(); player.remove(); }
+  if (previewBox.closest('#trips')) closePreview();
   trips.replaceChildren();
   for (const g of groups.filter((x) => x.length > 1)) {
     const first = g[0].info.startUs, last = endUs(g[g.length - 1].info);
@@ -197,12 +201,15 @@ function downloadBlob(blob, name) {
 
 const writeTo = async (handle, blob) => blob.stream().pipeTo(await handle.createWritable());
 
-function save(files, name, li) {
+function download(files, name, li) {
+  return withBusy(li, async () => downloadBlob(await toBlob(files), name));
+}
+
+function saveAs(files, name, li) {
   return withBusy(li, async () => {
     // The dialog must open first, while the click still counts as user input.
-    const target = settings.save === 'saveas' ? await showSaveFilePicker({ suggestedName: name, types: [MP4_TYPE] }) : null;
-    const blob = await toBlob(files);
-    if (target) await writeTo(target, blob); else downloadBlob(blob, name);
+    const target = await showSaveFilePicker({ suggestedName: name, types: [MP4_TYPE] });
+    await writeTo(target, await toBlob(files));
   });
 }
 
@@ -213,15 +220,16 @@ async function freeName(dir, name) { // never overwrite in "Download all": x.mp4
   }
 }
 
-allBtn.onclick = async () => {
-  let dir = null;
-  if (settings.save === 'saveas') {
-    try { dir = await showDirectoryPicker({ mode: 'readwrite' }); } catch (e) {
-      if (e.name !== 'AbortError') alert('Error: ' + e.message);
-      return;
-    }
+allBtn.onclick = () => saveAll(null);
+$('saveAll').onclick = async () => {
+  try { await saveAll(await showDirectoryPicker({ mode: 'readwrite' })); } catch (e) {
+    if (e.name !== 'AbortError') alert('Error: ' + e.message);
   }
-  allBtn.disabled = true;
+};
+
+// dir = null: regular downloads; otherwise write every clip into that folder.
+async function saveAll(dir) {
+  allBtn.disabled = $('saveAll').disabled = true;
   for (const item of items.filter((i) => i.state === 'ok')) {
     await withBusy(item.li, async () => {
       const blob = await toBlob([item.file]);
@@ -234,13 +242,27 @@ allBtn.onclick = async () => {
     });
   }
   refresh();
-};
+}
 
-// --- Preview: one shared player, moved under the clicked row ---
+// --- Preview: one shared player with a close button, moved under the clicked row ---
+const previewBox = document.createElement('div');
+previewBox.className = 'preview';
+previewBox.innerHTML = '<div class="pbar"><span class="ptitle"></span><button type="button" class="close">✕ Close preview</button></div>';
 const player = document.createElement('video');
 player.controls = true;
 player.playsInline = true;
+previewBox.appendChild(player);
+previewBox.querySelector('.close').onclick = closePreview;
 let previewSeq = 0;
+
+function closePreview() {
+  previewSeq++; // also cancels a preview that is still being prepared
+  player.pause();
+  if (player.src) URL.revokeObjectURL(player.src);
+  player.removeAttribute('src');
+  player.load(); // releases the video
+  previewBox.remove();
+}
 function preview(files, name, li) {
   const seq = ++previewSeq;
   return withBusy(li, async () => {
@@ -249,7 +271,8 @@ function preview(files, name, li) {
     if (seq !== previewSeq) { URL.revokeObjectURL(url); return; }
     if (player.src) URL.revokeObjectURL(player.src);
     player.src = url;
-    li.after(player);
+    previewBox.querySelector('.ptitle').textContent = 'Preview: ' + li.querySelector('.name').textContent;
+    li.after(previewBox);
     player.play().catch(() => {}); // autoplay may be blocked; the controls still work
   });
 }

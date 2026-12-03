@@ -46,7 +46,12 @@
   li .st { color: var(--muted); font-size: .9rem; }
   li.ok .st { color: var(--ok); } li.err .st { color: var(--err); }
   @media (max-width: 600px) { li .st { flex-basis: 100%; } }
-  video { display: block; width: 100%; border-radius: 8px; margin: -4px 0 12px; background: #000; }
+  .bar .right { display: flex; gap: 8px; flex-wrap: wrap; }
+  .preview { margin: -4px 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .pbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; }
+  .ptitle { color: var(--muted); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .close { flex-shrink: 0; }
+  video { display: block; width: 100%; background: #000; }
   footer { color: var(--muted); font-size: .85rem; margin-top: 32px; }
   footer a { color: inherit; }
 </style>
@@ -67,23 +72,16 @@
     <div class="set">
       <label for="set-names">File names</label>
       <select id="set-names">
-        <option value="original">Original (2026-12-03_141516Z+0100_0172.mp4)</option>
-        <option value="date">Date and time (2026-12-03 14-15-16.mp4)</option>
+        <option value="original">Original name from the car</option>
+        <option value="date">Date and time (yyyy-mm-dd hh-mm-ss.mp4)</option>
       </select>
       <label for="set-clock">Time format</label>
       <select id="set-clock">
         <option value="auto">Automatic (device setting)</option>
-        <option value="24">24-hour (14:15)</option>
-        <option value="12">12-hour (2:15 PM)</option>
+        <option value="24">24-hour (hh:mm)</option>
+        <option value="12">12-hour (hh:mm AM/PM)</option>
       </select>
-      <span id="saveRow" style="display: contents">
-        <label for="set-save">Saving</label>
-        <select id="set-save">
-          <option value="download">Save to the Downloads folder</option>
-          <option value="saveas">Ask where to save each file</option>
-        </select>
-      </span>
-      <p>Dates are shown in your device’s format. File names always start with year-month-day, so they sort in recording order.</p>
+      <p>Dates are shown in your device’s format. File names always start with year-month-day, so they sort in recording order. File names use - instead of : because : isn’t allowed in file names.</p>
     </div>
   </details>
 
@@ -96,7 +94,10 @@
   <section id="filesBox" hidden>
     <div class="bar">
       <span id="summary" aria-live="polite"></span>
-      <button id="all" class="primary" disabled>Download all</button>
+      <span class="right">
+        <button id="saveAll" disabled>Save all to folder…</button>
+        <button id="all" class="primary" disabled>Download all</button>
+      </span>
     </div>
     <ul id="list"></ul>
   </section>

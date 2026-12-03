@@ -10,7 +10,8 @@ Convert the raw `.h264` dashcam recordings from a Leapmotor (tested with the **B
 - **Correct speed**: uses the timestamp the car stores in every frame, so a 3-minute clip is exactly 3 minutes (no fast-forward effect, no guessing at 25 fps).
 - **Trips**: clips recorded back to back are merged into one video per trip.
 - **Preview** any clip or trip right in the page, and see when each was recorded.
-- **Settings**: original or date-and-time file names, 12/24-hour time, and (Chrome/Edge on a computer) choose where to save.
+- **Settings**: original or date-and-time file names (yyyy-mm-dd hh-mm-ss) and 12/24-hour time.
+- **Save as…** to pick a location, or **Save all to folder…** (Chrome/Edge on a computer).
 - Works on computers, phones and tablets. Dates are shown in your device's own format.
 
 ## How to use
