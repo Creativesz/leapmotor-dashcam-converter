@@ -25,17 +25,6 @@ The car writes files like `2026-12-03_141516Z+0100_0172.h264`: start time, timez
 
 ---
 
-## Nederlands
-
-Zet de `.h264`-dashcambestanden van je Leapmotor (getest met de **B05**) om naar gewone `.mp4`-bestanden.
-
-1. Steek de USB-stick van de auto in je computer.
-2. Open de pagina hierboven.
-3. Sleep de `.h264`-bestanden op de pagina (of klik om te kiezen).
-4. Klik op **Download all**, of download de bestanden los.
-
-Alles gebeurt in je eigen browser, er wordt niets geüpload. Geen kwaliteitsverlies en de juiste afspeelsnelheid.
-
 ## Development
 
 `converter.js` holds all the logic (Annex-B parsing, SPS parsing, MP4 muxing) with no dependencies. `index.html` is the UI. Self-check against a real recording:
