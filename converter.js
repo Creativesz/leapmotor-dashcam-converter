@@ -1,0 +1,217 @@
+// Leapmotor dashcam .h264 -> .mp4. Lossless remux (no re-encode), runs fully in the browser.
+// The raw files are Annex-B H.264; every frame carries an SEI with a wall-clock timestamp (ns),
+// which we use for real timing instead of guessing a frame rate.
+(function (root) {
+  'use strict';
+  const TIMESCALE = 90000;
+  const FALLBACK_FPS = 25;
+  const LEAP_UUID = [2, 2, 3, 4, 5, 6, 7, 8, 9, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16];
+
+  // Remove emulation-prevention bytes (00 00 03 -> 00 00).
+  function rbsp(b) {
+    const out = new Uint8Array(b.length);
+    let n = 0, zeros = 0;
+    for (let i = 0; i < b.length; i++) {
+      if (zeros >= 2 && b[i] === 3) { zeros = 0; continue; }
+      zeros = b[i] === 0 ? zeros + 1 : 0;
+      out[n++] = b[i];
+    }
+    return out.subarray(0, n);
+  }
+
+  function bitReader(b) {
+    let pos = 0;
+    const bit = () => { const v = (b[pos >> 3] >> (7 - (pos & 7))) & 1; pos++; return v; };
+    const bits = (n) => { let v = 0; for (let i = 0; i < n; i++) v = v * 2 + bit(); return v; };
+    const ue = () => { let z = 0; while (!bit()) { if (++z > 31) throw new Error('Bad SPS'); } return (2 ** z - 1) + bits(z); };
+    const se = () => { const v = ue(); return v & 1 ? (v + 1) / 2 : -v / 2; };
+    return { bit, bits, ue, se };
+  }
+
+  function parseSPS(nal) {
+    const r = bitReader(rbsp(nal.subarray(1)));
+    const profile = r.bits(8), compat = r.bits(8), level = r.bits(8);
+    r.ue();
+    let chroma = 1;
+    if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].includes(profile)) {
+      chroma = r.ue();
+      if (chroma === 3) r.bit();
+      r.ue(); r.ue(); r.bit();
+      if (r.bit()) {
+        for (let i = 0; i < (chroma !== 3 ? 8 : 12); i++) {
+          if (!r.bit()) continue;
+          let last = 8, next = 8;
+          for (let j = 0; j < (i < 6 ? 16 : 64); j++) {
+            if (next !== 0) next = (last + r.se() + 256) % 256;
+            last = next === 0 ? last : next;
+          }
+        }
+      }
+    }
+    r.ue();
+    const poc = r.ue();
+    if (poc === 0) r.ue();
+    else if (poc === 1) { r.bit(); r.se(); r.se(); const n = r.ue(); for (let i = 0; i < n; i++) r.se(); }
+    r.ue(); r.bit();
+    const mbW = r.ue() + 1, mbH = r.ue() + 1;
+    const frameMbsOnly = r.bit();
+    if (!frameMbsOnly) r.bit();
+    r.bit();
+    let cl = 0, cr = 0, ct = 0, cb = 0;
+    if (r.bit()) { cl = r.ue(); cr = r.ue(); ct = r.ue(); cb = r.ue(); }
+    const cropX = chroma === 0 || chroma === 3 ? 1 : 2;
+    const cropY = (chroma === 1 ? 2 : 1) * (2 - frameMbsOnly);
+    return {
+      profile, compat, level,
+      width: mbW * 16 - (cl + cr) * cropX,
+      height: (2 - frameMbsOnly) * mbH * 16 - (ct + cb) * cropY,
+    };
+  }
+
+  // Leapmotor SEI: type 5 (user data unregistered), fixed UUID, then u64 LE timestamp in ns.
+  function seiTimeUs(nal) {
+    const d = rbsp(nal.subarray(0, Math.min(nal.length, 64)));
+    if (d.length < 27 || d[1] !== 5) return null;
+    for (let i = 0; i < 16; i++) if (d[3 + i] !== LEAP_UUID[i]) return null;
+    const ns = new DataView(d.buffer, d.byteOffset + 19, 8).getBigUint64(0, true);
+    return Number(ns / 1000n);
+  }
+
+  function splitNals(b) {
+    const nals = [];
+    let start = -1;
+    for (let i = 0; i + 2 < b.length; i++) {
+      if (b[i] === 0 && b[i + 1] === 0 && b[i + 2] === 1) {
+        if (start >= 0) { let e = i; while (e > start && b[e - 1] === 0) e--; nals.push(b.subarray(start, e)); }
+        start = i + 3;
+        i += 2;
+      }
+    }
+    if (start >= 0 && start < b.length) nals.push(b.subarray(start));
+    return nals;
+  }
+
+  function accessUnits(nals) {
+    const aus = [];
+    let cur = null, sps = null, pps = null;
+    for (const nal of nals) {
+      const t = nal[0] & 31;
+      const vcl = t === 1 || t === 5;
+      const firstSlice = vcl && (nal[1] & 0x80) !== 0; // first_mb_in_slice == 0
+      if (!cur || t === 9 || (cur.vcl && (!vcl || firstSlice))) {
+        cur = { nals: [], vcl: false, key: false, ts: null };
+        aus.push(cur);
+      }
+      if (t === 7 && !sps) sps = nal;
+      if (t === 8 && !pps) pps = nal;
+      if (t === 6 && cur.ts === null) cur.ts = seiTimeUs(nal);
+      if (vcl) { cur.vcl = true; if (t === 5) cur.key = true; }
+      if (t !== 9) cur.nals.push(nal);
+    }
+    return { aus: aus.filter((a) => a.vcl), sps, pps };
+  }
+
+  function timestamps(aus) {
+    const exact = aus.every((a) => a.ts !== null);
+    const step = TIMESCALE / FALLBACK_FPS;
+    if (!exact) return { pts: aus.map((_, i) => Math.round(i * step)), exact };
+    const t0 = aus[0].ts;
+    let prev = -1;
+    // Keep strictly increasing; cap one frame at 1s so a car-clock jump can't freeze the video.
+    const pts = aus.map((a) => {
+      const p = Math.round(((a.ts - t0) * TIMESCALE) / 1e6);
+      prev = prev < 0 ? 0 : Math.min(Math.max(p, prev + 1), prev + TIMESCALE);
+      return prev;
+    });
+    return { pts, exact };
+  }
+
+  // --- MP4 box writing ---
+  function u8(...v) { return Uint8Array.from(v); }
+  function u16(v) { return u8(v >> 8, v & 255); }
+  function u32(v) { return u8(v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255); }
+  function str(s) { return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
+  function zeros(n) { return new Uint8Array(n); }
+  function cat(parts) {
+    const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  }
+  function box(type, ...parts) { const body = cat(parts); return cat([u32(body.length + 8), str(type), body]); }
+  function fullbox(type, version, flags, ...parts) { return box(type, u32((version << 24) | flags), ...parts); }
+  const MATRIX = cat([u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)]);
+
+  function moov(info, sizes, offsets, durations, keys, mp4Time, durMs, durTicks) {
+    const { sps, pps, w, h, spsInfo } = info;
+    const avcC = box('avcC', u8(1, spsInfo.profile, spsInfo.compat, spsInfo.level, 0xff, 0xe1),
+      u16(sps.length), sps, u8(1), u16(pps.length), pps);
+    const avc1 = box('avc1', zeros(6), u16(1), zeros(16), u16(w), u16(h), u32(0x480000), u32(0x480000),
+      u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff), avcC);
+    // stts: run-length encode durations
+    const runs = [];
+    for (const d of durations) {
+      if (runs.length && runs[runs.length - 1][1] === d) runs[runs.length - 1][0]++;
+      else runs.push([1, d]);
+    }
+    const stbl = box('stbl',
+      fullbox('stsd', 0, 0, u32(1), avc1),
+      fullbox('stts', 0, 0, u32(runs.length), ...runs.map(([c, d]) => cat([u32(c), u32(d)]))),
+      fullbox('stss', 0, 0, u32(keys.length), ...keys.map((k) => u32(k + 1))),
+      fullbox('stsc', 0, 0, u32(1), u32(1), u32(1), u32(1)),
+      fullbox('stsz', 0, 0, u32(0), u32(sizes.length), ...sizes.map(u32)),
+      fullbox('stco', 0, 0, u32(offsets.length), ...offsets.map(u32)));
+    const minf = box('minf',
+      fullbox('vmhd', 0, 1, zeros(8)),
+      box('dinf', fullbox('dref', 0, 0, u32(1), fullbox('url ', 0, 1))),
+      stbl);
+    const mdia = box('mdia',
+      fullbox('mdhd', 0, 0, u32(mp4Time), u32(mp4Time), u32(TIMESCALE), u32(durTicks), u16(0x55c4), u16(0)),
+      fullbox('hdlr', 0, 0, u32(0), str('vide'), zeros(12), str('VideoHandler'), u8(0)),
+      minf);
+    const tkhd = fullbox('tkhd', 0, 3, u32(mp4Time), u32(mp4Time), u32(1), u32(0), u32(durMs),
+      zeros(8), u16(0), u16(0), u16(0), u16(0), MATRIX, u32(w * 65536), u32(h * 65536));
+    const mvhd = fullbox('mvhd', 0, 0, u32(mp4Time), u32(mp4Time), u32(1000), u32(durMs),
+      u32(0x10000), u16(0x100), zeros(10), MATRIX, zeros(24), u32(2));
+    return box('moov', mvhd, box('trak', tkhd, mdia));
+  }
+
+  // Input: Uint8Array of a .h264 file. Output: { blobParts, info } where blobParts form a fast-start MP4.
+  function convert(bytes) {
+    const { aus, sps, pps } = accessUnits(splitNals(bytes));
+    if (!aus.length || !sps || !pps) throw new Error('No H.264 video found in this file');
+    const spsInfo = parseSPS(sps);
+    const { pts, exact } = timestamps(aus);
+    const durations = pts.map((p, i) => (i + 1 < pts.length ? pts[i + 1] - p : (pts.length > 1 ? pts[i] - pts[i - 1] : TIMESCALE / FALLBACK_FPS)));
+    const durTicks = pts[pts.length - 1] + durations[durations.length - 1];
+    const durMs = Math.round((durTicks * 1000) / TIMESCALE);
+    const startUs = exact ? aus[0].ts : Date.now() * 1000;
+    const mp4Time = Math.floor(startUs / 1e6) + 2082844800; // seconds since 1904
+
+    const sizes = aus.map((a) => a.nals.reduce((s, n) => s + 4 + n.length, 0));
+    const mdatSize = 8 + sizes.reduce((s, v) => s + v, 0);
+    if (mdatSize > 0xffffffff) throw new Error('File too large (>4 GB)');
+    const keys = [];
+    aus.forEach((a, i) => { if (a.key) keys.push(i); });
+    const info = { sps, pps, spsInfo, w: spsInfo.width, h: spsInfo.height };
+
+    const ftyp = box('ftyp', str('isom'), u32(512), str('isomiso2avc1mp41'));
+    const offsetsFrom = (base) => { let o = base; return sizes.map((s) => { const r = o; o += s; return r; }); };
+    // moov size doesn't depend on offset values, so build once to measure, then for real.
+    const probe = moov(info, sizes, offsetsFrom(0), durations, keys, mp4Time, durMs, durTicks);
+    const head = ftyp.length + probe.length + 8;
+    const moovBox = moov(info, sizes, offsetsFrom(head), durations, keys, mp4Time, durMs, durTicks);
+    if (head + mdatSize - 8 > 0xffffffff) throw new Error('File too large (>4 GB)');
+
+    const blobParts = [ftyp, moovBox, cat([u32(mdatSize), str('mdat')])];
+    for (const a of aus) for (const n of a.nals) { blobParts.push(u32(n.length), n); }
+    return {
+      blobParts,
+      info: { width: info.w, height: info.h, frames: aus.length, durationSec: durMs / 1000, exactTiming: exact, startUs: exact ? startUs : null },
+    };
+  }
+
+  const api = { convert, parseSPS, seiTimeUs };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.LeapDashcam = api;
+})(this);
