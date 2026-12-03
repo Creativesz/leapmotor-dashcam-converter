@@ -17,7 +17,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.jpg" alt="The converter with one merged trip and three clips, each with Preview, Download and Save as buttons" width="720">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.jpg">
+    <img src="docs/screenshot-light.jpg" alt="The converter with one merged trip and three clips, each with Preview, Download and Save as buttons" width="720">
+  </picture>
 </p>
 
 ---
@@ -46,13 +49,14 @@
 | 🚗 **Trips** | Clips recorded back to back are merged into one video per trip. |
 | 👀 **Preview** | Watch any clip or trip in the page before saving it, and see when it was recorded. |
 | 📱 **Any device** | Computer, phone or tablet. Dates appear in your device's own format. |
+| 🌗 **Light and dark mode** | Follows your device, or switch with the button at the top right. |
 
 ## How to use
 
 1. **Get the files.** Take the USB stick out of the car and plug it into your computer. Most phones and tablets with USB-C can read it directly.
 2. **Open the converter:** <https://creativesz.github.io/leapmotor-dashcam-converter/>
 3. **Add the `.h264` files.** Drag them onto the page, or click (tap) the box to choose them.
-4. **Wait for the check.** Each file gets a ✓ with its recording date and length. Clips that belong together appear under **Trips**.
+4. **Wait for the check.** Each clip gets a ✓ with its recording date and length. Clips that belong together appear under **Trips**, with a bar showing each clip of the trip.
 5. **Save** a trip, a single clip, or everything at once (see [Buttons](#buttons)).
 
 > [!TIP]
@@ -72,7 +76,7 @@
 
 ## Settings
 
-Open **Settings** on the page. Your choices are remembered in this browser.
+Click **Settings** at the top right of the page. Your choices are remembered in this browser, just like your light or dark mode choice.
 
 | Setting | Options | Example file name |
 |---|---|---|
@@ -121,7 +125,7 @@ Your browser blocked the extra downloads. Look for a message near the address ba
 <details>
 <summary><b>A trip takes a moment before it starts</b></summary>
 
-All clips of the trip are combined first. A trip of about 15 minutes takes a second or two; a trip of an hour a few seconds. While it's busy, the trip shows <i>preparing…</i>.
+All clips of the trip are combined first. A trip of about 15 minutes takes a second or two; a trip of an hour a few seconds. While it's busy, the button shows <i>Preparing…</i>.
 </details>
 
 <details>
@@ -159,6 +163,7 @@ There is no build step and there are no dependencies.
 | File | Purpose |
 |---|---|
 | [`index.html`](index.html) | Page layout, styling and the Content-Security-Policy |
+| [`theme.js`](theme.js) | Applies the saved light/dark choice before the page is drawn |
 | [`app.js`](app.js) | User interface: file list, trips, settings, preview and saving |
 | [`converter.js`](converter.js) | The conversion: H.264 parsing and MP4 writing. Also works in Node.js |
 | [`test.js`](test.js) | Self-check against real recordings |

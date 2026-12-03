@@ -6,7 +6,49 @@ const MP4_TYPE = { description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }
 const items = [];
 let queue = Promise.resolve();
 
-// --- Settings (remembered in this browser) ---
+// Inline icons (static markup only; never mixed with file data).
+const svg = (d, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  play: svg('<path d="M7 5v14l11-7z"/>'),
+  download: svg('<path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M5 19h14"/>'),
+  folder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  check: svg('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', 20),
+  error: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3v.01"/>', 20),
+  wait: svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/>', 20),
+  spin: '<svg class="spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>',
+  spinSmall: '<svg class="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>',
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', 18),
+  moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', 18),
+};
+
+// --- Light / dark toggle (choice remembered; default follows the device) ---
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => (document.documentElement.dataset.theme || (darkQuery.matches ? 'dark' : 'light')) === 'dark';
+function paintThemeBtn() {
+  const label = isDark() ? 'Switch to light mode' : 'Switch to dark mode';
+  $('themeBtn').innerHTML = isDark() ? ICON.sun : ICON.moon;
+  $('themeBtn').setAttribute('aria-label', label);
+  $('themeBtn').title = label;
+}
+$('themeBtn').onclick = () => {
+  const next = isDark() ? 'light' : 'dark', root = document.documentElement;
+  root.classList.add('switching'); // switch colours in one go, without hover transitions fading through grey
+  root.dataset.theme = next;
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('switching')));
+  try { localStorage.setItem('theme', next); } catch (e) { /* private mode */ }
+  paintThemeBtn();
+};
+darkQuery.addEventListener('change', paintThemeBtn);
+paintThemeBtn();
+
+// --- Settings panel ---
+$('settingsBtn').onclick = () => {
+  const open = $('settingsPanel').hidden;
+  $('settingsPanel').hidden = !open;
+  $('settingsBtn').setAttribute('aria-expanded', String(open));
+};
+
 const canSaveAs = 'showSaveFilePicker' in window; // Chrome/Edge on desktop
 $('saveAll').hidden = !canSaveAs;
 const settings = { names: 'original', clock: 'auto' };
@@ -29,10 +71,11 @@ for (const key of Object.keys(settings)) {
 
 // Dates are shown in the device's own language format (e.g. US: Dec 3, 2026); file names always
 // use year-month-day so they sort correctly.
-let dateFmt, timeFmt, hour12;
+let dateFmt, tripFmt, timeFmt, hour12;
 function applyClock() {
   const opt = settings.clock === 'auto' ? {} : { hour12: settings.clock === '12' };
   dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium', ...opt });
+  tripFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', ...opt });
   timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: 'short', ...opt });
   hour12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', ...opt }).resolvedOptions().hour12;
 }
@@ -61,47 +104,70 @@ function tripName(group) {
   return `${stamp(group[0].info.startUs)} to ${to.slice(to.indexOf(' ') + 1)}.mp4`;
 }
 
-// --- Rows ---
-function row(name, status) {
+// --- Rows: state icon | title + subline | length | actions ---
+function row() {
   const li = document.createElement('li');
-  li.innerHTML = '<span class="name"></span><span class="right"><span class="st"></span></span>';
-  li.querySelector('.name').textContent = name;
-  li.querySelector('.st').textContent = status;
+  li.className = 'row';
+  li.innerHTML = '<span class="state"></span><div class="info"><span class="title"></span><span class="sub"></span></div><span class="len"></span><div class="actions"></div>';
   return li;
+}
+function setRow(li, { state, title, sub, len = '' }) {
+  li.className = 'row ' + state;
+  li.querySelector('.state').innerHTML = { ok: ICON.check, err: ICON.error, wait: ICON.wait, busy: ICON.spin }[state];
+  li.querySelector('.title').textContent = title;
+  li.querySelector('.sub').textContent = sub;
+  li.querySelector('.len').textContent = len;
 }
 
 // getName is called at click time, so a changed setting applies right away.
 function addButtons(li, files, getName) {
-  const label = li.querySelector('.name').textContent;
-  const actions = [['Preview', preview], ['Download', download]];
-  if (canSaveAs) actions.push(['Save as…', saveAs]);
-  for (const [text, fn] of actions) {
+  const actions = [['preview', 'Preview', ICON.play, preview], ['download', 'Download', ICON.download, download]];
+  if (canSaveAs) actions.push(['saveas', 'Save as…', ICON.folder, saveAs]);
+  const box = li.querySelector('.actions');
+  box.replaceChildren();
+  for (const [act, text, icon, fn] of actions) {
     const btn = document.createElement('button');
-    btn.textContent = text;
-    btn.setAttribute('aria-label', `${text} ${label}`);
-    btn.onclick = () => fn(files, getName(), li);
-    li.querySelector('.right').appendChild(btn);
+    btn.type = 'button';
+    btn.className = 'btn';
+    btn.dataset.act = act;
+    btn.innerHTML = icon + '<span></span>';
+    btn.lastChild.textContent = text;
+    btn.onclick = () => fn(files, getName(), li, act);
+    box.appendChild(btn);
   }
+  labelButtons(li);
+}
+function labelButtons(li) {
+  const title = li.querySelector('.title').textContent;
+  for (const b of li.querySelectorAll('.actions .btn')) b.setAttribute('aria-label', `${b.lastChild.textContent} ${title}`);
 }
 
-function clipStatus(item) {
-  const { info } = item;
-  return '✓ ' + (info.startUs ? dateFmt.format(info.startUs / 1000) + ' · ' : '') + fmtDur(info.durationSec);
+function showClip(item) {
+  const { info, file } = item;
+  setRow(item.li, {
+    state: 'ok',
+    title: info.startUs ? dateFmt.format(info.startUs / 1000) : file.name,
+    sub: file.name,
+    len: fmtDur(info.durationSec),
+  });
+  labelButtons(item.li);
 }
 
 function refresh() {
   const done = items.filter((i) => i.state === 'ok').length;
   const failed = items.filter((i) => i.state === 'err').length;
   const busy = items.length - done - failed;
-  summary.textContent = `${items.length} file${items.length === 1 ? '' : 's'} · ${done} ready` +
-    (failed ? ` · ${failed} failed` : '') + (busy ? ` · ${busy} checking…` : '');
+  const parts = [`${done} ready`];
+  if (failed) parts.push(`${failed} failed`);
+  if (busy) parts.push(`${busy} checking`);
+  summary.textContent = `${items.length} clip${items.length === 1 ? '' : 's'}: ${parts.join(', ')}`;
   $('filesBox').hidden = !items.length;
   allBtn.disabled = $('saveAll').disabled = busy > 0 || done === 0;
   if (!busy) renderTrips();
 }
 
 function rerender() {
-  for (const item of items) if (item.state === 'ok') item.li.querySelector('.st').textContent = clipStatus(item);
+  for (const item of items) if (item.state === 'ok') showClip(item);
   if (items.every((i) => i.state !== 'wait')) renderTrips();
 }
 
@@ -118,9 +184,22 @@ function renderTrips() {
   trips.replaceChildren();
   for (const g of groups.filter((x) => x.length > 1)) {
     const first = g[0].info.startUs, last = endUs(g[g.length - 1].info);
-    const li = row(`${dateFmt.format(first / 1000)} – ${timeFmt.format(last / 1000)}`,
-      `${g.length} clips · ${fmtDur((last - first) / 1e6)}`);
-    li.className = 'ok';
+    const li = row();
+    setRow(li, {
+      state: 'ok',
+      title: `${tripFmt.format(first / 1000)} – ${timeFmt.format(last / 1000)}`,
+      sub: `${g.length} clips`,
+      len: fmtDur((last - first) / 1e6),
+    });
+    const bar = document.createElement('div');
+    bar.className = 'timeline';
+    bar.setAttribute('aria-hidden', 'true');
+    for (const it of g) {
+      const seg = document.createElement('span');
+      seg.style.flexGrow = it.info.durationSec;
+      bar.appendChild(seg);
+    }
+    li.querySelector('.info').appendChild(bar);
     addButtons(li, g.map((i) => i.file), () => tripName(g));
     trips.appendChild(li);
   }
@@ -135,7 +214,8 @@ function add(files) {
   }
   videos.sort((a, b) => a.name.localeCompare(b.name)).forEach((file) => {
     if (items.some((i) => i.file.name === file.name && i.file.size === file.size)) return;
-    const item = { file, li: row(file.name, 'waiting…'), state: 'wait' };
+    const item = { file, li: row(), state: 'wait' };
+    setRow(item.li, { state: 'wait', title: file.name, sub: 'Waiting' });
     list.appendChild(item.li);
     items.push(item);
     queue = queue.then(() => check(item));
@@ -144,18 +224,15 @@ function add(files) {
 }
 
 async function check(item) {
-  const st = item.li.querySelector('.st');
-  st.textContent = 'checking…';
+  setRow(item.li, { state: 'busy', title: item.file.name, sub: 'Checking…' });
   try {
     item.info = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer())).info;
     item.state = 'ok';
-    item.li.className = 'ok';
-    st.textContent = clipStatus(item);
     addButtons(item.li, [item.file], () => clipName(item));
+    showClip(item);
   } catch (e) {
-    st.textContent = 'Error: ' + e.message;
     item.state = 'err';
-    item.li.className = 'err';
+    setRow(item.li, { state: 'err', title: item.file.name, sub: 'Can’t convert: ' + e.message });
   }
   refresh();
 }
@@ -177,17 +254,22 @@ async function toBlob(files) {
   return new Blob(LeapDashcam.mux(clips).blobParts, { type: 'video/mp4' });
 }
 
-async function withBusy(li, fn) {
-  const btns = li.querySelectorAll('button'), st = li.querySelector('.st'), text = st.textContent;
+// Disables the row's buttons and shows "Preparing…" on the one that was used.
+async function withBusy(li, act, fn) {
+  const btns = li.querySelectorAll('.actions .btn');
+  const btn = li.querySelector(`.actions .btn[data-act="${act}"]`);
+  const html = btn.innerHTML;
   btns.forEach((b) => { b.disabled = true; });
-  st.textContent = 'preparing…';
+  btn.innerHTML = ICON.spinSmall + '<span>Preparing…</span>';
+  btn.setAttribute('aria-busy', 'true');
   try {
     await fn();
   } catch (e) {
     if (e.name !== 'AbortError') alert('Error: ' + e.message); // AbortError: user closed the save dialog
   } finally {
     btns.forEach((b) => { b.disabled = false; });
-    st.textContent = text;
+    btn.innerHTML = html;
+    btn.removeAttribute('aria-busy');
   }
 }
 
@@ -201,19 +283,19 @@ function downloadBlob(blob, name) {
 
 const writeTo = async (handle, blob) => blob.stream().pipeTo(await handle.createWritable());
 
-function download(files, name, li) {
-  return withBusy(li, async () => downloadBlob(await toBlob(files), name));
+function download(files, name, li, act) {
+  return withBusy(li, act, async () => downloadBlob(await toBlob(files), name));
 }
 
-function saveAs(files, name, li) {
-  return withBusy(li, async () => {
+function saveAs(files, name, li, act) {
+  return withBusy(li, act, async () => {
     // The dialog must open first, while the click still counts as user input.
     const target = await showSaveFilePicker({ suggestedName: name, types: [MP4_TYPE] });
     await writeTo(target, await toBlob(files));
   });
 }
 
-async function freeName(dir, name) { // never overwrite in "Download all": x.mp4 -> x (2).mp4
+async function freeName(dir, name) { // never overwrite in "Save all": x.mp4 -> x (2).mp4
   for (let i = 1; ; i++) {
     const n = i === 1 ? name : name.replace(/\.mp4$/, ` (${i}).mp4`);
     try { await dir.getFileHandle(n); } catch (e) { if (e.name === 'NotFoundError') return n; throw e; }
@@ -231,7 +313,7 @@ $('saveAll').onclick = async () => {
 async function saveAll(dir) {
   allBtn.disabled = $('saveAll').disabled = true;
   for (const item of items.filter((i) => i.state === 'ok')) {
-    await withBusy(item.li, async () => {
+    await withBusy(item.li, 'download', async () => {
       const blob = await toBlob([item.file]);
       if (dir) {
         await writeTo(await dir.getFileHandle(await freeName(dir, clipName(item)), { create: true }), blob);
@@ -244,15 +326,15 @@ async function saveAll(dir) {
   refresh();
 }
 
-// --- Preview: one shared player with a close button, moved under the clicked row ---
-const previewBox = document.createElement('div');
+// --- Preview: one shared player with a close button, shown under the clicked row ---
+const previewBox = document.createElement('li');
 previewBox.className = 'preview';
-previewBox.innerHTML = '<div class="pbar"><span class="ptitle"></span><button type="button" class="close">✕ Close preview</button></div>';
+previewBox.innerHTML = `<div class="pbar"><span class="ptitle"></span><button type="button" class="btn">${ICON.close}<span>Close preview</span></button></div>`;
 const player = document.createElement('video');
 player.controls = true;
 player.playsInline = true;
 previewBox.appendChild(player);
-previewBox.querySelector('.close').onclick = closePreview;
+previewBox.querySelector('.btn').onclick = closePreview;
 let previewSeq = 0;
 
 function closePreview() {
@@ -263,15 +345,15 @@ function closePreview() {
   player.load(); // releases the video
   previewBox.remove();
 }
-function preview(files, name, li) {
+function preview(files, name, li, act) {
   const seq = ++previewSeq;
-  return withBusy(li, async () => {
+  return withBusy(li, act, async () => {
     const url = URL.createObjectURL(await toBlob(files));
     // A later click won the race: drop this result so the last-clicked video is the one shown.
     if (seq !== previewSeq) { URL.revokeObjectURL(url); return; }
     if (player.src) URL.revokeObjectURL(player.src);
     player.src = url;
-    previewBox.querySelector('.ptitle').textContent = 'Preview: ' + li.querySelector('.name').textContent;
+    previewBox.querySelector('.ptitle').textContent = li.querySelector('.title').textContent;
     li.after(previewBox);
     player.play().catch(() => {}); // autoplay may be blocked; the controls still work
   });
