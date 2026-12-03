@@ -121,7 +121,7 @@
       groups[groups.length - 1].push(it);
       prevEnd = it.info.startUs + it.info.durationSec * 1e6;
     }
-    if (player.closest('#trips')) player.remove();
+    if (player.closest('#trips')) { player.pause(); player.remove(); }
     trips.replaceChildren();
     for (const g of groups.filter((g) => g.length > 1)) {
       const first = g[0].info, last = g[g.length - 1].info;
@@ -136,7 +136,12 @@
   }
 
   function add(files) {
-    [...files].filter((f) => /\.(h264|264)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name)).forEach((file) => {
+    const videos = [...files].filter((f) => /\.(h264|264)$/i.test(f.name));
+    if (!videos.length) {
+      alert('No .h264 files found. Choose the video files themselves (not a folder), from the dashcam folder on the USB stick.');
+      return;
+    }
+    videos.sort((a, b) => a.name.localeCompare(b.name)).forEach((file) => {
       if (items.some((i) => i.file.name === file.name && i.file.size === file.size)) return;
       const item = { file, li: row(file.name, 'waiting…'), state: 'wait' };
       list.appendChild(item.li);
@@ -190,10 +195,15 @@
   const player = document.createElement('video');
   player.controls = true;
   player.playsInline = true;
+  let previewSeq = 0;
   function preview(files, name, li) {
+    const seq = ++previewSeq;
     return withBusy(li, async () => {
+      const url = await toUrl(files);
+      // A later click won the race: drop this result so the last-clicked video is the one shown.
+      if (seq !== previewSeq) { URL.revokeObjectURL(url); return; }
       if (player.src) URL.revokeObjectURL(player.src);
-      player.src = await toUrl(files);
+      player.src = url;
       li.after(player);
       player.play().catch(() => {}); // autoplay may be blocked; the controls still work
     });

@@ -61,11 +61,11 @@
     if (r.bit()) { cl = r.ue(); cr = r.ue(); ct = r.ue(); cb = r.ue(); }
     const cropX = chroma === 0 || chroma === 3 ? 1 : 2;
     const cropY = (chroma === 1 ? 2 : 1) * (2 - frameMbsOnly);
-    return {
-      profile, compat, level,
-      width: mbW * 16 - (cl + cr) * cropX,
-      height: (2 - frameMbsOnly) * mbH * 16 - (ct + cb) * cropY,
-    };
+    const width = mbW * 16 - (cl + cr) * cropX;
+    const height = (2 - frameMbsOnly) * mbH * 16 - (ct + cb) * cropY;
+    // Corrupt SPS would otherwise silently wrap into the 16-bit MP4 size fields.
+    if (!(width > 0 && height > 0 && width <= 8192 && height <= 8192)) throw new Error('Unsupported or damaged video header');
+    return { profile, compat, level, width, height };
   }
 
   // Leapmotor SEI: type 5 (user data unregistered), fixed UUID, then u64 LE timestamp in ns.
@@ -80,14 +80,16 @@
   function splitNals(b) {
     const nals = [];
     let start = -1;
+    // Trailing zero bytes belong to the byte stream (padding / next start code), not to the NAL.
+    const push = (end) => { while (end > start && b[end - 1] === 0) end--; if (end > start) nals.push(b.subarray(start, end)); };
     for (let i = 0; i + 2 < b.length; i++) {
       if (b[i] === 0 && b[i + 1] === 0 && b[i + 2] === 1) {
-        if (start >= 0) { let e = i; while (e > start && b[e - 1] === 0) e--; nals.push(b.subarray(start, e)); }
+        if (start >= 0) push(i);
         start = i + 3;
         i += 2;
       }
     }
-    if (start >= 0 && start < b.length) nals.push(b.subarray(start));
+    if (start >= 0) push(b.length);
     return nals;
   }
 
@@ -191,8 +193,9 @@
   // Mux one or more parsed clips (in play order) into one MP4. Output: { blobParts, info }, a fast-start MP4.
   function mux(clips) {
     const { sps, pps } = clips[0];
+    const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
     for (const c of clips) {
-      if (c.sps.length !== sps.length || c.sps.some((v, i) => v !== sps[i])) {
+      if (!same(c.sps, sps) || !same(c.pps, pps)) {
         throw new Error('These clips have different video settings and cannot be merged');
       }
     }
