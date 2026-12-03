@@ -15,7 +15,7 @@ Convert the raw `.h264` dashcam recordings from a Leapmotor (tested with the **B
 1. Plug the car's USB stick into your computer.
 2. Open the page above (Chrome, Edge, Firefox or Safari).
 3. Drag the `.h264` files onto the page, or click to choose them.
-4. Each file is converted and downloaded as `.mp4` with the same name.
+4. All files are converted and checked first. Then click **Download all**, or download files one by one. Each `.mp4` keeps the original name.
 
 Offline? Download this repository (green **Code** button → **Download ZIP**), unzip it and double-click `index.html`.
 
@@ -32,7 +32,7 @@ Zet de `.h264`-dashcambestanden van je Leapmotor (getest met de **B05**) om naar
 1. Steek de USB-stick van de auto in je computer.
 2. Open de pagina hierboven.
 3. Sleep de `.h264`-bestanden op de pagina (of klik om te kiezen).
-4. Elk bestand wordt omgezet en gedownload als `.mp4`.
+4. Klik op **Download all**, of download de bestanden los.
 
 Alles gebeurt in je eigen browser, er wordt niets geüpload. Geen kwaliteitsverlies en de juiste afspeelsnelheid.
 

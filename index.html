@@ -11,89 +11,120 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px; }
   h1 { font-size: 1.6rem; margin: 0 0 4px; }
   p.sub { color: var(--muted); margin: 0 0 24px; }
   #drop { display: block; border: 2px dashed var(--line); border-radius: 12px; background: var(--card); padding: 40px 16px; text-align: center; cursor: pointer; }
   #drop.over, #drop:focus-within { border-color: var(--accent); }
   #drop strong { color: var(--accent); }
   #drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  ul { list-style: none; padding: 0; margin: 24px 0; }
+  #bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 24px 0 8px; }
+  #bar[hidden] { display: none; }
+  #summary { color: var(--muted); }
+  button { font: inherit; border-radius: 6px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  ul { list-style: none; padding: 0; margin: 0; }
   li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
   li .name { font-family: ui-monospace, Consolas, monospace; font-size: .9rem; word-break: break-all; }
+  li .right { display: flex; gap: 12px; align-items: center; }
   li .st { color: var(--muted); font-size: .9rem; }
   li.ok .st { color: var(--ok); } li.err .st { color: var(--err); }
-  li a { color: var(--accent); }
   footer { color: var(--muted); font-size: .85rem; margin-top: 32px; }
   footer a { color: inherit; }
 </style>
 </head>
 <body>
 <main>
-  <h1 data-t="title">Leapmotor Dashcam Converter</h1>
-  <p class="sub" data-t="sub"></p>
+  <h1>Leapmotor Dashcam Converter</h1>
+  <p class="sub">Convert the dashcam’s .h264 files to .mp4 that plays everywhere. Lossless and fast. Your videos never leave your computer.</p>
   <label id="drop">
     <input id="pick" type="file" accept=".h264,.264" multiple>
-    <span data-t="drop"></span>
+    <span>Drop <strong>.h264</strong> files here, or <strong>click to choose</strong></span>
   </label>
+  <div id="bar" hidden>
+    <span id="summary" aria-live="polite"></span>
+    <button id="all" class="primary" disabled>Download all</button>
+  </div>
   <ul id="list"></ul>
-  <footer data-t="foot"></footer>
+  <footer>Runs entirely in your browser — nothing is uploaded. Free &amp; <a href="https://github.com/Creativesz/leapmotor-dashcam-converter">open source</a>. Tested with the B05; should work with other Leapmotor models.</footer>
 </main>
 <script src="converter.js"></script>
 <script>
-  const T = {
-    en: {
-      sub: 'Convert the dashcam’s .h264 files to .mp4 that plays everywhere. Lossless and fast. Your videos never leave your computer.',
-      drop: 'Drop <strong>.h264</strong> files here, or <strong>click to choose</strong>',
-      foot: 'Runs entirely in your browser — no upload. Free &amp; open source. Tested with the B05; should work with other Leapmotor models.',
-      wait: 'waiting…', busy: 'converting…', save: 'Download', fail: 'Error: ',
-    },
-    nl: {
-      sub: 'Zet de .h264-bestanden van de dashcam om naar .mp4 die overal afspeelt. Zonder kwaliteitsverlies en snel. Je video’s verlaten je computer niet.',
-      drop: 'Sleep <strong>.h264</strong>-bestanden hierheen, of <strong>klik om te kiezen</strong>',
-      foot: 'Werkt volledig in je browser — er wordt niets geüpload. Gratis &amp; open source. Getest met de B05; zou ook met andere Leapmotor-modellen moeten werken.',
-      wait: 'wachten…', busy: 'omzetten…', save: 'Downloaden', fail: 'Fout: ',
-    },
-  };
-  const L = T[(navigator.language || 'en').slice(0, 2)] || T.en;
-  document.documentElement.lang = L === T.nl ? 'nl' : 'en';
-  document.querySelectorAll('[data-t]').forEach((el) => { if (L[el.dataset.t]) el.innerHTML = L[el.dataset.t]; });
-
   const list = document.getElementById('list');
   const drop = document.getElementById('drop');
+  const bar = document.getElementById('bar');
+  const summary = document.getElementById('summary');
+  const allBtn = document.getElementById('all');
+  const items = [];
   let queue = Promise.resolve();
+
+  function mp4Name(file) { return file.name.replace(/\.[^.]+$/, '') + '.mp4'; }
+
+  function refresh() {
+    const done = items.filter((i) => i.state === 'ok').length;
+    const failed = items.filter((i) => i.state === 'err').length;
+    const busy = items.length - done - failed;
+    summary.textContent = `${items.length} file${items.length === 1 ? '' : 's'} · ${done} ready` +
+      (failed ? ` · ${failed} failed` : '') + (busy ? ` · ${busy} converting…` : '');
+    bar.hidden = !items.length;
+    allBtn.disabled = busy > 0 || done === 0;
+  }
 
   function add(files) {
     [...files].filter((f) => /\.(h264|264)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name)).forEach((file) => {
       const li = document.createElement('li');
-      li.innerHTML = '<span class="name"></span><span class="st"></span>';
+      li.innerHTML = '<span class="name"></span><span class="right"><span class="st">waiting…</span></span>';
       li.querySelector('.name').textContent = file.name;
-      const st = li.querySelector('.st');
-      st.textContent = L.wait;
       list.appendChild(li);
-      // One file at a time keeps memory use low.
-      queue = queue.then(() => run(file, li, st));
+      const item = { file, li, state: 'wait' };
+      items.push(item);
+      queue = queue.then(() => check(item));
     });
+    refresh();
   }
 
-  async function run(file, li, st) {
-    st.textContent = L.busy;
+  // Convert once to validate and show info, then drop the result. Downloads re-convert on demand
+  // (~1 s per file), so a whole USB stick doesn't have to fit in memory at once.
+  async function check(item) {
+    const st = item.li.querySelector('.st');
+    st.textContent = 'converting…';
     try {
-      const { blobParts, info } = LeapDashcam.convert(new Uint8Array(await file.arrayBuffer()));
-      const url = URL.createObjectURL(new Blob(blobParts, { type: 'video/mp4' }));
-      const name = file.name.replace(/\.[^.]+$/, '') + '.mp4';
-      const mins = Math.floor(info.durationSec / 60), secs = String(Math.round(info.durationSec % 60)).padStart(2, '0');
-      st.textContent = `${info.width}×${info.height} · ${mins}:${secs} · `;
-      const a = document.createElement('a');
-      a.href = url; a.download = name; a.textContent = L.save;
-      st.appendChild(a);
-      li.className = 'ok';
-      a.click();
+      const { info } = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer()));
+      const total = Math.round(info.durationSec), mins = Math.floor(total / 60), secs = String(total % 60).padStart(2, '0');
+      st.textContent = `✓ ${info.width}×${info.height} · ${mins}:${secs}`;
+      const btn = document.createElement('button');
+      btn.textContent = 'Download';
+      btn.setAttribute('aria-label', 'Download ' + mp4Name(item.file));
+      btn.onclick = () => download(item);
+      item.li.querySelector('.right').appendChild(btn);
+      item.state = 'ok';
+      item.li.className = 'ok';
     } catch (e) {
-      li.className = 'err';
-      st.textContent = L.fail + e.message;
+      st.textContent = 'Error: ' + e.message;
+      item.state = 'err';
+      item.li.className = 'err';
     }
+    refresh();
   }
+
+  async function download(item) {
+    const { blobParts } = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer()));
+    const url = URL.createObjectURL(new Blob(blobParts, { type: 'video/mp4' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = mp4Name(item.file);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  allBtn.onclick = async () => {
+    allBtn.disabled = true;
+    for (const item of items.filter((i) => i.state === 'ok')) {
+      await download(item);
+      await new Promise((r) => setTimeout(r, 500)); // browsers drop downloads fired too quickly in a row
+    }
+    refresh();
+  };
 
   document.getElementById('pick').addEventListener('change', (e) => { add(e.target.files); e.target.value = ''; });
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
