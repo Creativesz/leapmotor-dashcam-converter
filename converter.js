@@ -209,32 +209,70 @@
     const startUs = exact ? aus[0].ts : Date.now() * 1000;
     const mp4Time = Math.floor(startUs / 1e6) + 2082844800; // seconds since 1904
 
-    const sizes = aus.map((a) => a.nals.reduce((s, n) => s + 4 + len(n), 0));
-    const payload = sizes.reduce((s, v) => s + v, 0);
+    // Sample layout in the mdat payload. A packed clip contributes its whole buffer as one part
+    // (fast); otherwise each NAL gets a 4-byte length part.
+    const sizes = [], rel = [], dataParts = [];
+    let payload = 0;
+    for (const c of clips) {
+      if (c.region) {
+        for (const a of c.aus) { sizes.push(a.size); rel.push(payload + a.start); }
+        dataParts.push(c.region);
+        payload += len(c.region);
+      } else {
+        for (const a of c.aus) {
+          let s = 0;
+          for (const n of a.nals) { dataParts.push(u32(len(n)), n); s += 4 + len(n); }
+          sizes.push(s); rel.push(payload); payload += s;
+        }
+      }
+    }
     const keys = [];
     aus.forEach((a, i) => { if (a.key) keys.push(i); });
     const ftyp = box('ftyp', str('isom'), u32(512), str('isomiso2avc1mp41'));
     // Files over 4 GB need 64-bit chunk offsets (co64) and a 64-bit mdat size. The margin covers moov.
     const big = ftyp.length + 16 + payload + sizes.length * 40 + 1e6 > 0xffffffff;
     const info = { sps, pps, spsInfo, w: spsInfo.width, h: spsInfo.height, big };
-    const offsetsFrom = (base) => { let o = base; return sizes.map((s) => { const r = o; o += s; return r; }); };
+    const offsetsFrom = (base) => rel.map((r) => base + r);
     const mdatHead = big ? cat([u32(1), str('mdat'), u64(16 + payload)]) : cat([u32(8 + payload), str('mdat')]);
     // moov size doesn't depend on offset values, so build once to measure, then for real.
     const probe = moov(info, sizes, offsetsFrom(0), durations, keys, mp4Time, durMs, durTicks);
     const head = ftyp.length + probe.length + mdatHead.length;
     const moovBox = moov(info, sizes, offsetsFrom(head), durations, keys, mp4Time, durMs, durTicks);
 
-    const blobParts = [ftyp, moovBox, mdatHead];
-    for (const a of aus) for (const n of a.nals) { blobParts.push(u32(len(n)), n); }
     return {
-      blobParts,
+      blobParts: [ftyp, moovBox, mdatHead, ...dataParts],
+      samples: { offsets: offsetsFrom(head), sizes },
       info: { width: info.w, height: info.h, frames: aus.length, durationSec: durMs / 1000, exactTiming: exact, startUs: exact ? startUs : null },
     };
   }
 
-  function convert(bytes) { return mux([parse(bytes)]); }
+  // Turns the file's own bytes into MP4 sample data by overwriting each 4-byte start code with the
+  // NAL length, so the whole file can go into the MP4 as one piece. Modifies `bytes`.
+  // Returns false (bytes untouched) for streams where that doesn't line up, e.g. 3-byte start codes.
+  function pack(bytes, clip) {
+    const at = (n) => n.byteOffset - bytes.byteOffset;
+    for (const a of clip.aus) {
+      for (let k = 0; k < a.nals.length; k++) {
+        const o = at(a.nals[k]);
+        if (o < 4 || bytes[o - 4] !== 0) return false;
+        if (k && at(a.nals[k - 1]) + a.nals[k - 1].length + 4 !== o) return false; // padding inside a frame
+      }
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    for (const a of clip.aus) {
+      for (const n of a.nals) view.setUint32(at(n) - 4, n.length);
+      const first = a.nals[0], last = a.nals[a.nals.length - 1];
+      a.start = at(first) - 4;
+      a.size = at(last) + last.length - a.start;
+      a.nals = null;
+    }
+    clip.region = bytes;
+    return true;
+  }
 
-  const api = { convert, parse, mux, parseSPS, seiTimeUs };
+  function convert(bytes) { const clip = parse(bytes); pack(bytes, clip); return mux([clip]); }
+
+  const api = { convert, parse, pack, mux, parseSPS, seiTimeUs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LeapDashcam = api;
 })(this);

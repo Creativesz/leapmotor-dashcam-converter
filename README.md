@@ -5,12 +5,13 @@ Convert the raw `.h264` dashcam recordings from a Leapmotor (tested with the **B
 **👉 Use it online: https://creativesz.github.io/leapmotor-dashcam-converter/**
 
 - No installation, no command line, no Python, no ffmpeg — just a web page.
-- Your videos **never leave your computer**: everything runs locally in your browser.
-- **Lossless and fast**: the video is not re-encoded, only repackaged (about a second per file).
+- Your videos **never leave your device**: everything runs locally in your browser, and the page's Content-Security-Policy makes the browser block any network request it could make.
+- **Lossless and fast**: the video is not re-encoded, only repackaged (a fraction of a second per file).
 - **Correct speed**: uses the timestamp the car stores in every frame, so a 3-minute clip is exactly 3 minutes (no fast-forward effect, no guessing at 25 fps).
 - **Trips**: clips recorded back to back are merged into one video per trip.
 - **Preview** any clip or trip right in the page, and see when each was recorded.
-- Works on computers, phones and tablets.
+- **Settings**: original or date-and-time file names, 12/24-hour time, and (Chrome/Edge on a computer) choose where to save.
+- Works on computers, phones and tablets. Dates are shown in your device's own format.
 
 ## How to use
 
@@ -29,7 +30,7 @@ The car writes files like `2026-12-03_141516Z+0100_0172.h264`: start time, timez
 
 ## Development
 
-`converter.js` holds all the logic (Annex-B parsing, SPS parsing, MP4 muxing) with no dependencies. `index.html` is the UI. Self-check against a real recording:
+`converter.js` holds all the logic (Annex-B parsing, SPS parsing, MP4 muxing) with no dependencies. `index.html` and `app.js` are the UI. Self-check against a real recording:
 
 ```
 node test.js path/to/*.h264
