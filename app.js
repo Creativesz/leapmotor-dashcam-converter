@@ -13,6 +13,7 @@ const ICON = {
   download: svg('<path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M5 19h14"/>'),
   folder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
   check: svg('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', 20),
   error: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3v.01"/>', 20),
   wait: svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/>', 20),
@@ -107,11 +108,11 @@ function spanName(fromUs, toUs) { // "2026-01-01 14-15-16 to 14-29-38.mp4"
   return `${stamp(fromUs)} to ${to.slice(to.indexOf(' ') + 1)}.mp4`;
 }
 
-// --- Rows: state icon | title + subline | length | actions ---
+// --- Rows: state icon | title + subline | length | actions | remove (empty for trips, keeps columns aligned) ---
 function row() {
   const li = document.createElement('li');
   li.className = 'row';
-  li.innerHTML = '<span class="state"></span><div class="info"><span class="title"></span><span class="sub"></span></div><span class="len"></span><div class="actions"></div>';
+  li.innerHTML = '<span class="state"></span><div class="info"><span class="title"></span><span class="sub"></span></div><span class="len"></span><div class="actions"></div><div class="rm"></div>';
   return li;
 }
 function setRow(li, { state, title, sub, len = '' }) {
@@ -219,18 +220,59 @@ function add(files) {
     if (items.some((i) => i.file.name === file.name && i.file.size === file.size)) return;
     const item = { file, li: row(), state: 'wait' };
     setRow(item.li, { state: 'wait', title: file.name, sub: 'Waiting' });
-    list.appendChild(item.li);
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'btn btn-icon btn-quiet';
+    rm.innerHTML = ICON.trash;
+    rm.title = 'Remove';
+    rm.setAttribute('aria-label', 'Remove ' + file.name);
+    rm.onclick = () => remove([item]);
+    item.li.querySelector('.rm').appendChild(rm);
     items.push(item);
     queue = queue.then(() => check(item));
   });
+  sortList();
   refresh();
 }
 
+// Recording time in µs: from the video once checked, before that from the car's file name
+// ("2026-01-01_141516Z+0100_..." is local time plus its UTC offset). Unknown: last.
+function timeKey(item) {
+  if (item.info && item.info.startUs) return item.info.startUs;
+  const m = item.file.name.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)(\d\d)Z([+-])(\d\d)(\d\d)/);
+  if (!m) return Infinity;
+  const [, y, mo, d, h, mi, s, sign, oh, om] = m.map(Number);
+  const offsetMs = (m[7] === '-' ? -1 : 1) * (oh * 60 + om) * 60000;
+  return (Date.UTC(y, mo - 1, d, h, mi, s) - offsetMs) * 1000;
+}
+function sortList() {
+  items.sort((a, b) => timeKey(a) - timeKey(b) || a.file.name.localeCompare(b.file.name));
+  const shown = [...list.children].filter((c) => c !== previewBox);
+  if (items.every((it, i) => shown[i] === it.li)) return; // moving rows would pause a playing preview
+  const owner = previewBox.parentNode === list ? previewBox.previousElementSibling : null;
+  list.append(...items.map((i) => i.li));
+  if (owner) owner.after(previewBox);
+}
+
+function remove(gone) {
+  for (const item of gone) {
+    if (previewBox.previousElementSibling === item.li) closePreview();
+    item.li.remove();
+    items.splice(items.indexOf(item), 1);
+  }
+  refresh();
+}
+$('removeAll').onclick = () => remove([...items]);
+
 async function check(item) {
+  if (!items.includes(item)) return; // removed while waiting
   setRow(item.li, { state: 'busy', title: item.file.name, sub: 'Checking…' });
   try {
-    item.info = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer())).info;
+    const info = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer())).info;
+    if (!items.includes(item)) return; // removed while checking
+    item.info = info;
     item.state = 'ok';
+    sortList();
     addButtons(item.li, [item.file], () => clipName(item));
     showClip(item);
   } catch (e) {
@@ -319,6 +361,7 @@ $('saveAll').onclick = async () => {
 async function saveAll(dir) {
   allBtn.disabled = $('saveAll').disabled = true;
   for (const item of items.filter((i) => i.state === 'ok')) {
+    if (!items.includes(item)) continue; // removed meanwhile
     await withBusy(item.li, 'download', async () => {
       const blob = await toBlob([item.file]);
       if (dir) {

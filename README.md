@@ -56,7 +56,7 @@
 
 1. **Get the files.** Take the USB stick out of the car and plug it into your computer. Most phones and tablets with USB-C can read it directly.
 2. **Open the converter:** <https://creativesz.github.io/leapmotor-dashcam-converter/>
-3. **Add the `.h264` files.** Drag them onto the page, or click (tap) the box to choose them.
+3. **Add the `.h264` files.** Drag them onto the page, or click (tap) the box to choose them. You can add more files later; the list is always sorted by recording time.
 4. **Wait for the check.** Each clip gets a ✓ with its recording date and length. Clips that belong together appear under **Trips**, with a bar showing each clip of the trip.
 5. **Save** a trip, a single clip, or everything at once (see [Buttons](#buttons)).
 
@@ -72,6 +72,8 @@
 | **Save as…** | Lets you pick the folder and file name yourself.¹ |
 | **Download all** | Downloads every clip as a separate `.mp4`. Your browser may ask once to allow multiple downloads. |
 | **Save all to folder…** | Pick one folder; every clip is saved there. Existing files are never overwritten: a new copy gets ` (2)` added to its name.¹ |
+| 🗑 **Remove** | Takes a clip off the list; trips update right away. Only the list in the page changes: the file on your USB stick or computer is not touched. |
+| **Remove all** | Clears the whole list, to start over with other files. |
 
 ¹ Only in Chrome and Edge on a computer. Other browsers don't support choosing a location, so these buttons are hidden there.
 

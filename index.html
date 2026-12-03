@@ -87,7 +87,7 @@
 
   /* Lists: one panel, rows divided by lines, same grid in every row */
   ul.rows { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  .row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 4.5rem auto; grid-template-areas: "state info len actions"; align-items: center; gap: 4px 16px; padding: 14px 16px; border-top: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 4.5rem auto var(--btn-h); grid-template-areas: "state info len actions rm"; align-items: center; gap: 4px 16px; padding: 14px 16px; border-top: 1px solid var(--line); }
   .row:first-child { border-top: 0; }
   .state { grid-area: state; display: flex; color: var(--muted); }
   .row.ok .state { color: var(--ok); }
@@ -97,6 +97,9 @@
   .title { display: block; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .len { grid-area: len; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+  .rm { grid-area: rm; display: flex; }
+  .btn-quiet { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn-quiet:hover:not(:disabled) { color: var(--err); background: var(--err-bg); border-color: transparent; }
   .actions { grid-area: actions; display: grid; grid-auto-flow: column; grid-auto-columns: 7.5rem; gap: 8px; }
 
   /* Trip timeline: one segment per clip, width = clip length */
@@ -128,7 +131,7 @@
     .set label:not(:first-child) { margin-top: 8px; }
     .intro { padding-top: 28px; }
     h1 { font-size: 24px; }
-    .row { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "state info len" "actions actions actions"; row-gap: 12px; }
+    .row { grid-template-columns: 22px minmax(0, 1fr) auto var(--btn-h); grid-template-areas: "state info len rm" "actions actions actions actions"; row-gap: 12px; }
     .actions { grid-auto-columns: minmax(0, 1fr); }
     .actions .btn { padding: 0 8px; gap: 5px; }
     .tbtns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
@@ -203,6 +206,7 @@
         <p id="summary" aria-live="polite"></p>
       </div>
       <div class="group">
+        <button id="removeAll" class="btn" type="button">Remove all</button>
         <button id="saveAll" class="btn" type="button" disabled>Save all to folder…</button>
         <button id="all" class="btn btn-primary" type="button" disabled>Download all</button>
       </div>
