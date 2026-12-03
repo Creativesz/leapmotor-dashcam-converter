@@ -1,44 +1,180 @@
-# Leapmotor Dashcam Converter
+<h1 align="center">Leapmotor Dashcam Converter</h1>
 
-Convert the raw `.h264` dashcam recordings from a Leapmotor (tested with the **B05**) into normal `.mp4` files that play in any video player, phone or editor.
+<p align="center">
+  Turn the raw <code>.h264</code> recordings from your Leapmotor's built-in dashcam into normal <code>.mp4</code> videos.<br>
+  Right in your browser: nothing to install, nothing uploaded.
+</p>
 
-**👉 Use it online: https://creativesz.github.io/leapmotor-dashcam-converter/**
+<p align="center">
+  <a href="https://creativesz.github.io/leapmotor-dashcam-converter/"><b>▶&nbsp; Open the converter</b></a>
+</p>
 
-- No installation, no command line, no Python, no ffmpeg — just a web page.
-- Your videos **never leave your device**: everything runs locally in your browser, and the page's Content-Security-Policy makes the browser block any network request it could make.
-- **Lossless and fast**: the video is not re-encoded, only repackaged (a fraction of a second per file).
-- **Correct speed**: uses the timestamp the car stores in every frame, so a 3-minute clip is exactly 3 minutes (no fast-forward effect, no guessing at 25 fps).
-- **Trips**: clips recorded back to back are merged into one video per trip.
-- **Preview** any clip or trip right in the page, and see when each was recorded.
-- **Settings**: original or date-and-time file names (yyyy-mm-dd hh-mm-ss) and 12/24-hour time.
-- **Save as…** to pick a location, or **Save all to folder…** (Chrome/Edge on a computer).
-- Works on computers, phones and tablets. Dates are shown in your device's own format.
+<p align="center">
+  <img src="https://img.shields.io/badge/install-none-brightgreen" alt="No install needed">
+  <img src="https://img.shields.io/badge/uploads-none-brightgreen" alt="Nothing is uploaded">
+  <img src="https://img.shields.io/badge/quality-lossless-blue" alt="Lossless">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
+</p>
 
-## How to use
-
-1. Plug the car's USB stick into your computer, phone or tablet (USB-C phones can read most sticks directly).
-2. Open the page above.
-3. Drag the `.h264` files onto the page, or click/tap to choose them.
-4. All files are checked first. Then download a whole **trip**, use **Download all**, or download files one by one.
-
-Offline? Download this repository (green **Code** button → **Download ZIP**), unzip it and double-click `index.html`.
-
-## About the files
-
-The car writes files like `2026-12-03_141516Z+0100_0172.h264`: start time, timezone, and the number of keyframes (one per second-ish). Each file is a raw H.264 stream of about 3 minutes, 1280×960, showing all four cameras in one image at roughly 24–25 fps. Every frame carries an SEI message with a nanosecond wall-clock timestamp, which this tool uses for timing.
+<p align="center">
+  <img src="docs/screenshot.jpg" alt="The converter with one merged trip and three clips, each with Preview, Download and Save as buttons" width="720">
+</p>
 
 ---
 
+## Contents
+
+- [Features](#features)
+- [How to use](#how-to-use)
+- [Buttons](#buttons)
+- [Settings](#settings)
+- [Supported browsers and devices](#supported-browsers-and-devices)
+- [Privacy](#privacy)
+- [Troubleshooting](#troubleshooting)
+- [About the dashcam files](#about-the-dashcam-files)
+- [Development](#development)
+- [Credits and license](#credits-and-license)
+
+## Features
+
+| | |
+|---|---|
+| 🧩 **No installation** | A single web page. No command line, Python or ffmpeg. Works offline too. |
+| 🔒 **Private** | Your videos never leave your device. The page is technically blocked from making any network request. |
+| ⚡ **Lossless and fast** | The video is repackaged, not re-encoded: same quality, a fraction of a second per clip. |
+| ⏱️ **Correct speed** | Uses the timestamp the car stores in every frame, so 3 minutes of driving is exactly 3 minutes of video. |
+| 🚗 **Trips** | Clips recorded back to back are merged into one video per trip. |
+| 👀 **Preview** | Watch any clip or trip in the page before saving it, and see when it was recorded. |
+| 📱 **Any device** | Computer, phone or tablet. Dates appear in your device's own format. |
+
+## How to use
+
+1. **Get the files.** Take the USB stick out of the car and plug it into your computer. Most phones and tablets with USB-C can read it directly.
+2. **Open the converter:** <https://creativesz.github.io/leapmotor-dashcam-converter/>
+3. **Add the `.h264` files.** Drag them onto the page, or click (tap) the box to choose them.
+4. **Wait for the check.** Each file gets a ✓ with its recording date and length. Clips that belong together appear under **Trips**.
+5. **Save** a trip, a single clip, or everything at once (see [Buttons](#buttons)).
+
+> [!TIP]
+> **Offline use:** download this repository (green **Code** button → **Download ZIP**), unzip it and double-click `index.html`.
+
+## Buttons
+
+| Button | What it does |
+|---|---|
+| **Preview** | Plays the clip or trip in the page. Use **✕ Close preview** to close it. |
+| **Download** | Saves the `.mp4` to your Downloads folder. |
+| **Save as…** | Lets you pick the folder and file name yourself.¹ |
+| **Download all** | Downloads every clip as a separate `.mp4`. Your browser may ask once to allow multiple downloads. |
+| **Save all to folder…** | Pick one folder; every clip is saved there. Existing files are never overwritten: a new copy gets ` (2)` added to its name.¹ |
+
+¹ Only in Chrome and Edge on a computer. Other browsers don't support choosing a location, so these buttons are hidden there.
+
+## Settings
+
+Open **Settings** on the page. Your choices are remembered in this browser.
+
+| Setting | Options | Example file name |
+|---|---|---|
+| **File names** | Original name from the car *(default)* | `2026-12-03_141516Z+0100_0172.mp4` |
+| | Date and time | `2026-12-03 14-15-16.mp4` |
+| **Time format** | Automatic: follows your device *(default)* | |
+| | 24-hour | `2026-12-03 14-15-16.mp4` |
+| | 12-hour | `2026-12-03 02-15-16 PM.mp4` |
+
+- **Trips** are named after their start and end time, for example `2026-12-03 14-15-16 to 14-29-38.mp4`. With original names, a trip is called `2026-12-03_141516Z+0100_trip.mp4`.
+- File names use `-` instead of `:` because `:` isn't allowed in file names on Windows.
+- File names always start with year-month-day, so they sort in recording order. With the 12-hour format, files from the same day don't sort in time order (`02-15-16 PM` comes before `10-00-00 AM`).
+- The time format also changes how times are shown on the page. Dates on the page always follow your device's language, for example `Dec 3, 2026` in the US and `3 dec 2026` in the Netherlands.
+
+## Supported browsers and devices
+
+| | Convert, preview and download | Save as… / Save all to folder… |
+|---|:---:|:---:|
+| Chrome, Edge (Windows, macOS, Linux) | ✅ | ✅ |
+| Firefox, Safari (computer) | ✅ | — |
+| Android: Chrome | ✅ | — |
+| iPhone and iPad: Safari | ✅ | — |
+
+A recent browser version is needed. Most testing was done in Chrome on Windows; on phones and tablets the layout was only checked at phone size. If something doesn't work on your device, please [open an issue](https://github.com/Creativesz/leapmotor-dashcam-converter/issues).
+
+## Privacy
+
+- All processing happens on your own device. There is no server and no account, and nothing is tracked.
+- The page includes a [Content-Security-Policy](index.html) that tells your browser to block every network request the page could make. It can't upload anything, even by accident.
+- No external libraries are used: what you see in this repository is all the code that runs.
+
+## Troubleshooting
+
+<details>
+<summary><b>"No .h264 files found"</b></summary>
+
+Choose the video files themselves, not the folder they're in. On the USB stick, open the dashcam folder and select the `.h264` files (Ctrl+A / Cmd+A selects them all).
+</details>
+
+<details>
+<summary><b>Download all only saves one file</b></summary>
+
+Your browser blocked the extra downloads. Look for a message near the address bar, allow multiple downloads for this site, then click **Download all** again.
+</details>
+
+<details>
+<summary><b>A trip takes a moment before it starts</b></summary>
+
+All clips of the trip are combined first. A trip of about 15 minutes takes a second or two; a trip of an hour a few seconds. While it's busy, the trip shows <i>preparing…</i>.
+</details>
+
+<details>
+<summary><b>There's a short pause in a merged trip</b></summary>
+
+That's where the car stopped recording for a moment between two clips. Clips up to 10 seconds apart count as the same trip; inside the video, a gap longer than 1 second is shortened to 1 second.
+</details>
+
+<details>
+<summary><b>A file shows an error</b></summary>
+
+The file is probably damaged or incomplete, for example because the car was switched off while it was writing. The other files still convert normally.
+</details>
+
+## About the dashcam files
+
+The car stores files named like `2026-12-03_141516Z+0100_0172.h264`:
+
+| Part | Meaning |
+|---|---|
+| `2026-12-03_141516` | Start date and time (14:15:16) |
+| `+0100` | Time zone of the car's clock |
+| `0172` | Number of keyframes in the file (about one per second) |
+
+Each file is a raw H.264 video stream of up to about 3 minutes: 1280×960, about 24–25 frames per second, with all four cameras in one image. Raw H.264 has no container, so most players can't play it, or play it too fast. Every frame also carries a small data block (an SEI message) with the exact time in nanoseconds. This tool uses those timestamps to get the speed exactly right, instead of assuming a fixed frame rate.
+
+The converter splits the stream into frames and writes them into an MP4 container together with the correct timing, without touching the video data itself. The MP4 also stores the recording date and time. Files larger than 4 GB are supported.
+
+Built and tested with recordings from a **Leapmotor B05**. Other Leapmotor models probably use the same format but haven't been tested. Files without the timestamps still convert, at an assumed 25 fps, but can't be grouped into trips.
+
 ## Development
 
-`converter.js` holds all the logic (Annex-B parsing, SPS parsing, MP4 muxing) with no dependencies. `index.html` and `app.js` are the UI. Self-check against a real recording:
+There is no build step and there are no dependencies.
 
-```
+| File | Purpose |
+|---|---|
+| [`index.html`](index.html) | Page layout, styling and the Content-Security-Policy |
+| [`app.js`](app.js) | User interface: file list, trips, settings, preview and saving |
+| [`converter.js`](converter.js) | The conversion: H.264 parsing and MP4 writing. Also works in Node.js |
+| [`test.js`](test.js) | Self-check against real recordings |
+
+To run the self-check (Node.js 18 or newer):
+
+```bash
 node test.js path/to/*.h264
 ```
 
-Inspired by [Benny93/leapmotor-dashcam-converter](https://github.com/Benny93/leapmotor-dashcam-converter) for the C10.
+It converts every file, checks that the fast and the basic conversion produce identical frames, merges all files into one trip, and checks the >4 GB file layout.
 
-## License
+To try the page locally, open `index.html` in your browser. No server is needed.
 
-MIT
+## Credits and license
+
+Inspired by [Benny93/leapmotor-dashcam-converter](https://github.com/Benny93/leapmotor-dashcam-converter), a script-based converter for the Leapmotor C10.
+
+Released under the [MIT License](LICENSE). Not affiliated with Leapmotor.
