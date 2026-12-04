@@ -78,6 +78,25 @@
   .touch { display: none; }
   @media (hover: none) { .touch { display: inline; } .mouse { display: none; } }
 
+  /* Output mode: Lossless / Edit */
+  #modeBox { margin-top: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .modes label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .modes label:has(input:checked) { border-color: var(--primary); background: var(--surface-2); }
+  .modes label:has(input:disabled) { opacity: .55; cursor: default; }
+  .modes input { margin: 4px 0 0; accent-color: var(--primary); }
+  .modes b { display: block; font-size: 14px; }
+  .modes small { display: block; color: var(--muted); font-size: 13px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; margin-top: 14px; }
+  .opts fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+  .opts legend, .opts > label { font-weight: 600; font-size: 14px; float: left; margin-right: 6px; padding: 0; }
+  .opts fieldset label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
+  .opts input { accent-color: var(--primary); }
+  .opts select { width: auto; }
+  .opts p, #modeBox > p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; }
+  .pwrap { position: relative; }
+  .mask { position: absolute; background: #000; pointer-events: none; }
+
   /* Sections */
   section.block { margin-top: 32px; }
   .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -137,6 +156,7 @@
     .tbtns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
     .head .group { width: 100%; }
     .head .group .btn { flex: 1; }
+    .modes { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
 </head>
@@ -189,6 +209,40 @@
     <span class="drop-hint">You’ll find them on the USB stick from your car.</span>
   </label>
 
+  <section id="modeBox" aria-label="Output">
+    <div class="modes">
+      <label><input type="radio" name="mode" value="lossless"><span><b>Lossless</b><small>Fast, original quality.</small></span></label>
+      <label><input type="radio" name="mode" value="edit" id="modeEdit"><span><b>Edit</b><small>Choose cameras, hide speed, date or VIN. Re-encodes: takes longer.</small></span></label>
+    </div>
+    <div id="losslessOpts" class="opts">
+      <label for="opt-cam">Camera</label>
+      <select id="opt-cam">
+        <option value="all">All four cameras</option>
+        <option value="front">Front</option>
+        <option value="rear">Rear</option>
+        <option value="left">Left</option>
+        <option value="right">Right</option>
+      </select>
+      <p id="camNote" hidden>Only changes what is shown. The file still contains all cameras. To really remove them, use Edit.</p>
+    </div>
+    <div id="editOpts" class="opts" hidden>
+      <fieldset id="opt-cams"><legend>Cameras</legend>
+        <label><input type="checkbox" value="front"> Front</label>
+        <label><input type="checkbox" value="rear"> Rear</label>
+        <label><input type="checkbox" value="left"> Left</label>
+        <label><input type="checkbox" value="right"> Right</label>
+      </fieldset>
+      <fieldset><legend>Hide</legend>
+        <label><input type="checkbox" id="opt-speed"> Speed</label>
+        <label><input type="checkbox" id="opt-date"> Date and time</label>
+        <label><input type="checkbox" id="opt-vin"> VIN</label>
+      </fieldset>
+      <fieldset><label><input type="checkbox" id="opt-separate"> Save each camera as a separate file</label></fieldset>
+      <p>Hidden parts are replaced by black, so they can’t be recovered. Hiding the date also removes it from the file and from file names.</p>
+    </div>
+    <p id="editUnsupported" hidden>Your browser can’t re-encode video, so Edit is not available. Use Chrome, Edge or Safari.</p>
+  </section>
+
   <section id="tripsBox" class="block" hidden>
     <div class="head">
       <div>
@@ -217,6 +271,7 @@
   <footer>Runs entirely in your browser, nothing is uploaded. Free and <a href="https://github.com/Creativesz/leapmotor-dashcam-converter">open source</a>. Tested with the B05. Not affiliated with Leapmotor.</footer>
 </main>
 <script src="converter.js"></script>
+<script src="encoder.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

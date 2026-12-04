@@ -85,8 +85,12 @@
     const durSec = L.mux([{ ...clips[0], aus }]).info.durationSec;
     const bitsPerPixel = (bytes * 8) / durSec / (1280 * 960); // per second, so the output looks like the source
 
+    // The feed loop sleeps until a codec takes work off its queue (event-driven: timers are throttled
+    // in background tabs, which would make a long export crawl when the user switches tabs).
+    let wake = null;
+    const nudge = () => { if (wake) { const w = wake; wake = null; w(); } };
     let failed = null;
-    const fail = (e) => { failed = failed || e; };
+    const fail = (e) => { failed = failed || e; nudge(); };
     const outs = [];
     for (const o of outputs(opts)) {
       const lay = layout(o.cams);
@@ -105,6 +109,7 @@
         error: fail,
       });
       out.enc.configure(cfg);
+      out.enc.addEventListener('dequeue', nudge);
       outs.push(out);
     }
     let done = 0;
@@ -128,10 +133,12 @@
     });
     const sps = clips[0].sps;
     dec.configure({ codec: 'avc1.' + [1, 2, 3].map((i) => sps[i].toString(16).padStart(2, '0')).join('') });
+    dec.addEventListener('dequeue', nudge);
+    if (signal) signal.addEventListener('abort', nudge);
     const busy = () => dec.decodeQueueSize > 8 || outs.some((o) => o.enc.encodeQueueSize > 8);
     try {
       for (let i = 0; i < aus.length; i++) {
-        while (busy() && !failed && !(signal && signal.aborted)) await new Promise((r) => setTimeout(r, 4));
+        while (busy() && !failed && !(signal && signal.aborted)) await new Promise((r) => { wake = r; setTimeout(nudge, 100); }); // timer: fallback only
         if (signal && signal.aborted) throw aborted();
         if (failed) throw failed;
         dec.decode(new EncodedVideoChunk({ type: aus[i].key ? 'key' : 'delta', timestamp: i, data: annexB(aus[i].nals) }));

@@ -82,6 +82,55 @@ function applyClock() {
 }
 applyClock();
 
+// --- Output mode (Lossless / Edit) and its options, remembered like the settings ---
+const CAMS = ['front', 'rear', 'left', 'right'];
+const opts = { mode: 'lossless', cam: 'all', cams: [...CAMS], separate: false, hide: { speed: false, date: false, vin: false } };
+try {
+  const s = JSON.parse(localStorage.getItem('edit') || '{}');
+  if (['lossless', 'edit'].includes(s.mode)) opts.mode = s.mode;
+  if (['all', ...CAMS].includes(s.cam)) opts.cam = s.cam;
+  if (Array.isArray(s.cams) && s.cams.some((x) => CAMS.includes(x))) opts.cams = CAMS.filter((x) => s.cams.includes(x));
+  opts.separate = s.separate === true;
+  if (s.hide) for (const k of Object.keys(opts.hide)) opts.hide[k] = s.hide[k] === true;
+} catch (e) { /* private mode or bad data */ }
+const modeRadios = [...document.querySelectorAll('input[name="mode"]')];
+const camBoxes = [...$('opt-cams').querySelectorAll('input')];
+function paintOpts() {
+  for (const r of modeRadios) r.checked = r.value === opts.mode;
+  $('losslessOpts').hidden = opts.mode !== 'lossless';
+  $('editOpts').hidden = opts.mode !== 'edit';
+  $('opt-cam').value = opts.cam;
+  $('camNote').hidden = opts.cam === 'all';
+  for (const b of camBoxes) b.checked = opts.cams.includes(b.value);
+  $('opt-separate').checked = opts.separate;
+  for (const k of Object.keys(opts.hide)) $('opt-' + k).checked = opts.hide[k];
+}
+function saveOpts() {
+  try { localStorage.setItem('edit', JSON.stringify(opts)); } catch (e) { /* private mode */ }
+  paintOpts();
+  paintMasks();
+}
+// A changed mode or camera changes the previewed video itself, so the preview closes.
+for (const r of modeRadios) r.addEventListener('change', () => { opts.mode = r.value; closePreview(); saveOpts(); });
+$('opt-cam').addEventListener('change', () => { opts.cam = $('opt-cam').value; closePreview(); saveOpts(); });
+for (const b of camBoxes) {
+  b.addEventListener('change', () => {
+    const next = CAMS.filter((x) => camBoxes.find((y) => y.value === x).checked);
+    if (!next.length) { b.checked = true; return; } // at least one camera
+    opts.cams = next;
+    saveOpts();
+  });
+}
+$('opt-separate').addEventListener('change', () => { opts.separate = $('opt-separate').checked; saveOpts(); });
+for (const k of Object.keys(opts.hide)) $('opt-' + k).addEventListener('change', () => { opts.hide[k] = $('opt-' + k).checked; saveOpts(); });
+paintOpts();
+LeapEncoder.supported().then((ok) => {
+  if (ok) return;
+  $('modeEdit').disabled = true;
+  $('editUnsupported').hidden = false;
+  if (opts.mode === 'edit') { opts.mode = 'lossless'; paintOpts(); } // not saved: the choice stays for a browser that can
+});
+
 function fmtDur(sec) {
   const t = Math.round(sec), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = String(t % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
@@ -96,10 +145,15 @@ function stamp(us) { // "2026-01-01 12-00-00" or "2026-01-01 12-00-00 PM" (no ':
   if (hour12) { suffix = h < 12 ? ' AM' : ' PM'; h = h % 12 || 12; }
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(h)}-${p(d.getMinutes())}-${p(d.getSeconds())}${suffix}`;
 }
+// Edit with Hide date: no date anywhere, so names are just numbered.
+const anon = () => opts.mode === 'edit' && opts.hide.date;
+const withSuffix = (name, suffix) => name.replace(/\.mp4$/, suffix + '.mp4');
 function clipName(item) {
+  if (anon()) return `video ${items.filter((i) => i.state === 'ok').indexOf(item) + 1}.mp4`;
   return (settings.names === 'date' && item.info.startUs ? stamp(item.info.startUs) : baseName(item.file)) + '.mp4';
 }
-function tripName(group) {
+function tripName(group, n) {
+  if (anon()) return `trip ${n}.mp4`;
   if (settings.names !== 'date') return baseName(group[0].file).replace(/_\d+$/, '') + '_trip.mp4';
   return spanName(group[0].info.startUs, endUs(group[group.length - 1].info));
 }
@@ -186,7 +240,7 @@ function renderTrips() {
   }
   if (previewBox.closest('#trips')) closePreview();
   trips.replaceChildren();
-  for (const g of groups.filter((x) => x.length > 1)) {
+  for (const [n, g] of groups.filter((x) => x.length > 1).entries()) {
     const first = g[0].info.startUs, last = endUs(g[g.length - 1].info);
     const li = row();
     setRow(li, {
@@ -204,7 +258,7 @@ function renderTrips() {
       bar.appendChild(seg);
     }
     li.querySelector('.info').appendChild(bar);
-    addButtons(li, g.map((i) => i.file), () => tripName(g));
+    addButtons(li, g.map((i) => i.file), () => tripName(g, n + 1));
     trips.appendChild(li);
   }
   $('tripsBox').hidden = !trips.children.length;
@@ -299,26 +353,71 @@ async function readClips(files) {
   }
   return clips;
 }
-const mp4 = (clips) => new Blob(LeapDashcam.mux(clips).blobParts, { type: 'video/mp4' });
-const toBlob = async (files) => mp4(await readClips(files));
+// Lossless with one camera: frames stay in the file (sliced on demand); only the cropped SPS is new.
+async function readCropped(files, cam) {
+  const clips = [];
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const clip = LeapDashcam.crop(LeapDashcam.parse(bytes), cam);
+    for (const au of clip.aus) au.nals = au.nals.map((n) => (n.buffer === bytes.buffer ? file.slice(n.byteOffset, n.byteOffset + n.length) : n));
+    clips.push(clip);
+  }
+  return clips;
+}
 
-// Disables the row's buttons and shows "Preparing…" on the one that was used.
-async function withBusy(li, act, fn) {
+let encodeQueue = Promise.resolve(); // one re-encode at a time: each already uses the whole video chip
+
+// The videos one click makes, with the options as they are now: [{ blob, suffix, info }].
+// More than one only for "Save each camera as a separate file".
+async function build(files, range, onProgress, signal) {
+  const cut = (clips) => (range ? LeapDashcam.trim(clips, range.from, range.to) : clips);
+  if (opts.mode !== 'edit') {
+    const clips = opts.cam === 'all' ? await readClips(files) : await readCropped(files, opts.cam);
+    const out = LeapDashcam.mux(cut(clips));
+    return [{ blob: new Blob(out.blobParts, { type: 'video/mp4' }), suffix: opts.cam === 'all' ? '' : ' ' + opts.cam, info: out.info }];
+  }
+  const job = { cams: [...opts.cams], separate: opts.separate, hide: { ...opts.hide } };
+  const run = encodeQueue.then(async () => {
+    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+    // shortcut: whole files sit in memory while encoding (~0.5 GB for a 15-minute trip); read frames from the files instead if long trips run out of memory.
+    const clips = [];
+    for (const file of files) clips.push(LeapDashcam.parse(new Uint8Array(await file.arrayBuffer())));
+    const outs = await LeapEncoder.encode(cut(clips), job, onProgress, signal);
+    return outs.map((o) => ({ blob: new Blob(o.blobParts, { type: 'video/mp4' }), suffix: o.suffix, info: o.info }));
+  });
+  encodeQueue = run.catch(() => {});
+  return run;
+}
+const manyFiles = () => opts.mode === 'edit' && opts.separate && opts.cams.length > 1;
+// Suffix of the single file a click makes (needed for the save dialog, before building).
+const suffixNow = () => (opts.mode === 'edit' ? (opts.separate ? ' ' + opts.cams[0] : '') : (opts.cam === 'all' ? '' : ' ' + opts.cam));
+
+// Disables the row's buttons and shows "Preparing…" on the one that was used. A cancellable job
+// (re-encoding) keeps that button enabled as "Cancel 42%". Returns true if the user cancelled.
+async function withBusy(li, act, fn, cancellable = false) {
   const btns = li.querySelectorAll('.btn[data-act]');
   const btn = li.querySelector(`.btn[data-act="${act}"]`);
-  const html = btn.innerHTML;
+  const html = btn.innerHTML, click = btn.onclick, ctrl = new AbortController();
   btns.forEach((b) => { b.disabled = true; });
   btn.innerHTML = ICON.spinSmall + '<span>Preparing…</span>';
   btn.setAttribute('aria-busy', 'true');
+  if (cancellable) {
+    btn.disabled = false;
+    btn.lastChild.textContent = 'Cancel';
+    btn.onclick = () => ctrl.abort();
+  }
+  const progress = (f) => { btn.lastChild.textContent = `Cancel ${Math.floor(f * 100)}%`; };
   try {
-    await fn();
+    await fn(progress, ctrl.signal);
   } catch (e) {
-    if (e.name !== 'AbortError') alert('Error: ' + e.message); // AbortError: user closed the save dialog
+    if (e.name !== 'AbortError') alert('Error: ' + e.message); // AbortError: cancelled, or the save dialog was closed
   } finally {
     btns.forEach((b) => { b.disabled = false; });
     btn.innerHTML = html;
+    btn.onclick = click;
     btn.removeAttribute('aria-busy');
   }
+  return ctrl.signal.aborted;
 }
 
 function downloadBlob(blob, name) {
@@ -328,19 +427,35 @@ function downloadBlob(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-
-const writeTo = async (handle, blob) => blob.stream().pipeTo(await handle.createWritable());
-
-function download(files, name, li, act) {
-  return withBusy(li, act, async () => downloadBlob(await toBlob(files), name));
+const pause = () => new Promise((res) => setTimeout(res, 500)); // browsers drop downloads fired too quickly in a row
+async function deliver(results, name) {
+  for (const [i, r] of results.entries()) {
+    if (i) await pause();
+    downloadBlob(r.blob, withSuffix(name, r.suffix));
+  }
 }
 
+const writeTo = async (handle, blob) => blob.stream().pipeTo(await handle.createWritable());
+async function writeAll(dir, results, name) {
+  for (const r of results) await writeTo(await dir.getFileHandle(await freeName(dir, withSuffix(name, r.suffix)), { create: true }), r.blob);
+}
+// The dialog must open first, while the click still counts as user input; several files go to a folder.
+async function pickAndSave(files, range, name, onProgress, signal) {
+  if (manyFiles()) {
+    const dir = await showDirectoryPicker({ mode: 'readwrite' });
+    await writeAll(dir, await build(files, range, onProgress, signal), name);
+    return;
+  }
+  const target = await showSaveFilePicker({ suggestedName: withSuffix(name, suffixNow()), types: [MP4_TYPE] });
+  await writeTo(target, (await build(files, range, onProgress, signal))[0].blob);
+}
+
+const editing = () => opts.mode === 'edit';
+function download(files, name, li, act) {
+  return withBusy(li, act, async (p, s) => deliver(await build(files, null, p, s), name), editing());
+}
 function saveAs(files, name, li, act) {
-  return withBusy(li, act, async () => {
-    // The dialog must open first, while the click still counts as user input.
-    const target = await showSaveFilePicker({ suggestedName: name, types: [MP4_TYPE] });
-    await writeTo(target, await toBlob(files));
-  });
+  return withBusy(li, act, (p, s) => pickAndSave(files, null, name, p, s), editing());
 }
 
 async function freeName(dir, name) { // never overwrite in "Save all": x.mp4 -> x (2).mp4
@@ -357,20 +472,17 @@ $('saveAll').onclick = async () => {
   }
 };
 
-// dir = null: regular downloads; otherwise write every clip into that folder.
+// dir = null: regular downloads; otherwise write every clip into that folder. Cancelling one stops the rest.
 async function saveAll(dir) {
   allBtn.disabled = $('saveAll').disabled = true;
   for (const item of items.filter((i) => i.state === 'ok')) {
     if (!items.includes(item)) continue; // removed meanwhile
-    await withBusy(item.li, 'download', async () => {
-      const blob = await toBlob([item.file]);
-      if (dir) {
-        await writeTo(await dir.getFileHandle(await freeName(dir, clipName(item)), { create: true }), blob);
-      } else {
-        downloadBlob(blob, clipName(item));
-        await new Promise((r) => setTimeout(r, 500)); // browsers drop downloads fired too quickly in a row
-      }
-    });
+    const cancelled = await withBusy(item.li, 'download', async (p, s) => {
+      const results = await build([item.file], null, p, s);
+      if (dir) await writeAll(dir, results, clipName(item));
+      else { await deliver(results, clipName(item)); await pause(); }
+    }, editing());
+    if (cancelled) break;
   }
   refresh();
 }
@@ -382,7 +494,23 @@ previewBox.innerHTML = `<div class="pbar"><span class="ptitle"></span><button ty
 const player = document.createElement('video');
 player.controls = true;
 player.playsInline = true;
-previewBox.appendChild(player);
+const pwrap = document.createElement('div'), maskLayer = document.createElement('div');
+pwrap.className = 'pwrap';
+pwrap.append(player, maskLayer);
+previewBox.appendChild(pwrap);
+// Edit preview plays the original 4-camera video with black boxes where the saved video will have black.
+function paintMasks() {
+  maskLayer.replaceChildren();
+  if (opts.mode !== 'edit') return;
+  const rects = CAMS.filter((x) => !opts.cams.includes(x)).map((x) => { const [qx, qy] = LeapDashcam.QUADRANTS[x]; return { x: qx, y: qy, w: 640, h: 480 }; });
+  for (const [k, o] of Object.entries(LeapEncoder.OVERLAYS)) if (opts.hide[k] && opts.cams.includes(o.cam)) rects.push(o);
+  for (const r of rects) {
+    const d = document.createElement('div');
+    d.className = 'mask';
+    Object.assign(d.style, { left: r.x / 12.8 + '%', top: r.y / 9.6 + '%', width: r.w / 12.8 + '%', height: r.h / 9.6 + '%' });
+    maskLayer.appendChild(d);
+  }
+}
 previewBox.querySelector('.btn').onclick = closePreview;
 let previewSeq = 0;
 
@@ -392,7 +520,7 @@ trimBar.className = 'trim';
 trimBar.innerHTML = '<span class="trange">Trim <b></b> – <b></b></span><div class="tbtns"></div>'
   + '<p class="thint">Play or scrub to a moment and click <b>Set start</b> or <b>Set end</b>. The cut begins at the nearest keyframe, up to a second earlier.</p>';
 previewBox.appendChild(trimBar);
-let cur = null; // { clips, name, from, to } of the video in the player
+let cur = null; // { files, clips, name, from, to } of the video in the player
 const [fromEl, toEl] = trimBar.querySelectorAll('.trange b');
 function paintTrim() { fromEl.textContent = fmtDur(cur.from); toEl.textContent = fmtDur(cur.to); }
 function setTrim(which) {
@@ -401,22 +529,24 @@ function setTrim(which) {
   cur[which] = t;
   paintTrim();
 }
-function trimmed() {
-  const out = LeapDashcam.mux(LeapDashcam.trim(cur.clips, cur.from, cur.to));
-  const { startUs } = out.info;
-  const name = settings.names === 'date' && startUs ? spanName(startUs, endUs(out.info)) : cur.name.replace(/\.mp4$/, '_trim.mp4');
-  return { blob: new Blob(out.blobParts, { type: 'video/mp4' }), name };
+function trimName() {
+  if (anon()) return cur.name.replace(/\.mp4$/, '_trim.mp4');
+  const info = LeapDashcam.mux(LeapDashcam.trim(cur.clips, cur.from, cur.to)).info;
+  return settings.names === 'date' && info.startUs ? spanName(info.startUs, endUs(info)) : cur.name.replace(/\.mp4$/, '_trim.mp4');
 }
 const trimActions = [
   ['tstart', 'Set start', '', () => setTrim('from')],
   ['tend', 'Set end', '', () => setTrim('to')],
-  ['tdl', 'Download trimmed', ICON.download, () => withBusy(previewBox, 'tdl', async () => { const t = trimmed(); downloadBlob(t.blob, t.name); })],
+  ['tdl', 'Download trimmed', ICON.download, () => {
+    const name = trimName(), range = { from: cur.from, to: cur.to }, files = cur.files;
+    return withBusy(previewBox, 'tdl', async (p, s) => deliver(await build(files, range, p, s), name), editing());
+  }],
 ];
 if (canSaveAs) {
-  trimActions.push(['tsave', 'Save trimmed as…', ICON.folder, () => withBusy(previewBox, 'tsave', async () => {
-    const t = trimmed(); // built before the dialog opens, so the click still counts as user input
-    await writeTo(await showSaveFilePicker({ suggestedName: t.name, types: [MP4_TYPE] }), t.blob);
-  })]);
+  trimActions.push(['tsave', 'Save trimmed as…', ICON.folder, () => {
+    const name = trimName(), range = { from: cur.from, to: cur.to }, files = cur.files;
+    return withBusy(previewBox, 'tsave', (p, s) => pickAndSave(files, range, name, p, s), editing());
+  }]);
 }
 for (const [act, text, icon, fn] of trimActions) {
   const btn = document.createElement('button');
@@ -443,12 +573,15 @@ function preview(files, name, li, act) {
   return withBusy(li, act, async () => {
     const clips = await readClips(files);
     const out = LeapDashcam.mux(clips);
-    const url = URL.createObjectURL(new Blob(out.blobParts, { type: 'video/mp4' }));
+    // Lossless with one camera plays the cropped video; Edit plays all four with black boxes on top.
+    const blob = opts.mode === 'lossless' && opts.cam !== 'all' ? (await build(files, null))[0].blob : new Blob(out.blobParts, { type: 'video/mp4' });
+    const url = URL.createObjectURL(blob);
     // A later click won the race: drop this result so the last-clicked video is the one shown.
     if (seq !== previewSeq) { URL.revokeObjectURL(url); return; }
     if (player.src) URL.revokeObjectURL(player.src);
     player.src = url;
-    cur = { clips, name, from: 0, to: out.info.durationSec };
+    cur = { files, clips, name, from: 0, to: out.info.durationSec };
+    paintMasks();
     paintTrim();
     previewBox.querySelector('.ptitle').textContent = li.querySelector('.title').textContent;
     li.after(previewBox);
