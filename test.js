@@ -127,3 +127,16 @@ const noTimes = mux([E.retime(parse(read(inputs[0])), srcTs.map(() => null))]).i
 assert.strictEqual(noTimes.exactTiming, false, 'no source times: 25 fps fallback');
 assert.throws(() => E.retime(bare, srcTs.slice(1)), 'frame count mismatch');
 console.log('OK retime');
+
+// The car's per-frame times jitter (33-55 ms, sometimes 130+) while the picture moves evenly:
+// within a file, frames must be spread evenly between the first and last time (no stutter).
+const { seiTimeUs } = require('./converter.js');
+const carTime = (au) => seiTimeUs(au.nals.find((n) => (n[0] & 31) === 6));
+for (const f of inputs) {
+  const a = parse(read(f)).aus;
+  const gaps = a.slice(1).map((x, i) => x.ts - a[i].ts);
+  assert(Math.max(...gaps) - Math.min(...gaps) <= 1, `even frame spacing in ${f}`);
+  assert.strictEqual(a[0].ts, carTime(a[0]), 'first frame keeps the car time');
+  assert.strictEqual(a[a.length - 1].ts, carTime(a[a.length - 1]), 'last frame keeps the car time');
+}
+console.log('OK even frame times');

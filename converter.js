@@ -234,6 +234,14 @@
   function parse(bytes) {
     const { aus, sps, pps } = accessUnits(splitNals(bytes));
     if (!aus.length || !sps || !pps) throw new Error('No H.264 video found in this file');
+    // The car's per-frame times jitter (33-55 ms, sometimes 130+), but the picture moves evenly
+    // (measured: same motion per frame whatever the gap). Using them as-is made playback stutter, so
+    // spread the frames evenly between the file's first and last time: same length, smooth motion.
+    const n = aus.length;
+    if (n > 1 && aus.every((a) => a.ts !== null)) {
+      const first = aus[0].ts, step = (aus[n - 1].ts - first) / (n - 1);
+      if (step > 0) aus.forEach((a, i) => { a.ts = Math.round(first + i * step); });
+    }
     return { aus, sps: sps.slice(), pps: pps.slice() };
   }
 
