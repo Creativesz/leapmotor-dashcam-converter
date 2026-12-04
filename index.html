@@ -93,13 +93,17 @@
   .opts select { width: auto; }
   .opts p, #modeBox > p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; }
   #editOpts { margin-top: 14px; }
-  .egrid { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 10px 16px; align-items: center; }
+  /* One bordered panel, one row per group, divided by lines */
+  .egrid { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .erow { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 8px 16px; align-items: center; padding: 12px 14px; }
+  .erow + .erow { border-top: 1px solid var(--line); }
+  .erow:nth-child(even) { background: var(--surface-2); }
   .elabel { font-weight: 600; font-size: 14px; }
   .echecks { display: grid; grid-template-columns: repeat(4, 9rem); gap: 6px 12px; }
   .echecks label { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
   .echecks label.wide { grid-column: 1 / -1; }
   .echecks input { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
-  .eapply { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .eapply { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
   #applyState { font-size: 13px; color: var(--muted); }
   #applyState.ok { color: var(--ok); }
   #applyState.todo { color: var(--accent); font-weight: 600; }
@@ -167,8 +171,7 @@
     .head .group { width: 100%; }
     .head .group .btn { flex: 1; }
     .modes { grid-template-columns: minmax(0, 1fr); }
-    .egrid { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-    .egrid .elabel:not(:first-child) { margin-top: 8px; }
+    .erow { grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .echecks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
@@ -240,6 +243,7 @@
     </div>
     <div id="editOpts" hidden>
       <div class="egrid">
+        <div class="erow">
         <span class="elabel" id="lbl-cams">Cameras</span>
         <div class="echecks" id="opt-cams" role="group" aria-labelledby="lbl-cams">
           <label><input type="checkbox" value="front"> Front</label>
@@ -247,15 +251,20 @@
           <label><input type="checkbox" value="left"> Left</label>
           <label><input type="checkbox" value="right"> Right</label>
         </div>
+        </div>
+        <div class="erow">
         <span class="elabel" id="lbl-hide">Hide</span>
         <div class="echecks" role="group" aria-labelledby="lbl-hide">
           <label><input type="checkbox" id="opt-speed"> Speed</label>
           <label><input type="checkbox" id="opt-date"> Date and time</label>
           <label><input type="checkbox" id="opt-vin"> VIN</label>
         </div>
+        </div>
+        <div class="erow">
         <span class="elabel" id="lbl-files">Files</span>
         <div class="echecks" role="group" aria-labelledby="lbl-files">
           <label class="wide"><input type="checkbox" id="opt-separate"> Save each camera as a separate file</label>
+        </div>
         </div>
       </div>
       <div class="eapply">
