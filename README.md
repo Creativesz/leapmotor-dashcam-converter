@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/modes.jpg" alt="The converter in a light and a dark browser window. The light one has Lossless mode highlighted, with Camera set to Front. The dark one has Edit mode highlighted: all four cameras ticked, date and VIN hidden, options applied. Below are one merged trip and the clip list with Preview, Download and Save as buttons." width="860">
+  <img src="docs/options.jpg" alt="The converter in a light and a dark browser window, each with its options box highlighted. Light: Lossless mode with Camera set to Front, plus File names and Time format. Dark: Edit mode with all four cameras ticked, date and VIN hidden and the options applied, plus File names and Time format. Below are one merged trip and the clip list." width="860">
 </p>
 
 ---
@@ -108,7 +108,7 @@ In Lossless mode the video is cut without re-encoding, so the quality stays the 
 
 ## Settings
 
-Click **Settings** at the top right of the page. Your choices are remembered in this browser, just like your light or dark mode choice.
+**File names** and **Time format** sit in the options box below the Lossless and Edit switch, under the camera options. Your choices are remembered in this browser, just like your light or dark mode choice.
 
 | Setting | Options | Example file name |
 |---|---|---|

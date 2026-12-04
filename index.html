@@ -57,10 +57,6 @@
   .btn[aria-expanded="true"] { background: var(--surface-2); border-color: var(--muted); }
 
   /* Settings */
-  #settingsPanel { border-bottom: 1px solid var(--line); background: var(--surface-2); }
-  .set { display: grid; grid-template-columns: 9rem minmax(0, 22rem); gap: 12px 16px; align-items: center; padding: 18px 0; }
-  .set label { font-weight: 600; font-size: 14px; }
-  .set p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; max-width: 64ch; }
   select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; height: var(--btn-h); padding: 0 10px; width: 100%; }
 
   /* Intro + drop zone */
@@ -87,21 +83,19 @@
   .modes input { margin: 4px 0 0; accent-color: var(--primary); }
   .modes b { display: block; font-size: 14px; }
   .modes small { display: block; color: var(--muted); font-size: 13px; }
-  .opts { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; margin-top: 14px; }
-  .opts > label { font-weight: 600; font-size: 14px; float: left; margin-right: 6px; padding: 0; }
-  .opts input { accent-color: var(--primary); }
-  .opts select { width: auto; }
-  .opts p, #modeBox > p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; }
-  #editOpts { margin-top: 14px; }
-  /* One bordered panel, one row per group, divided by lines */
-  .egrid { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  #modeBox > p { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+  /* One bordered panel, one row per option, divided by lines (rows of the other mode are hidden) */
+  .egrid { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 14px; }
   .erow { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 8px 16px; align-items: center; padding: 12px 14px; }
-  .erow + .erow { border-top: 1px solid var(--line); }
-  .erow:nth-child(even) { background: var(--surface-2); }
+  .erow:not([hidden]) ~ .erow { border-top: 1px solid var(--line); }
+  .erow:nth-child(even of :not([hidden])) { background: var(--surface-2); }
+  .erow select { width: auto; max-width: 100%; justify-self: start; }
+  .rnote { grid-column: 2; margin: 0; color: var(--muted); font-size: 13px; }
   .elabel { font-weight: 600; font-size: 14px; }
   .echecks { display: grid; grid-template-columns: repeat(4, minmax(0, 9rem)); gap: 6px 12px; }
   .echecks label { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
   .echecks label.wide { grid-column: 1 / -1; }
+  .echecks.five { grid-template-columns: repeat(5, minmax(0, 7.5rem)); }
   .echecks input { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
   .eapply { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
   #applyState { font-size: 13px; color: var(--muted); }
@@ -160,8 +154,6 @@
   @media (max-width: 680px) {
     .top .wrap { height: 56px; }
     .brand small { display: none; }
-    .set { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-    .set label:not(:first-child) { margin-top: 8px; }
     .intro { padding-top: 28px; }
     h1 { font-size: 24px; }
     .row { grid-template-columns: 22px minmax(0, 1fr) auto var(--btn-h); grid-template-areas: "state info len rm" "actions actions actions actions"; row-gap: 12px; }
@@ -172,7 +164,8 @@
     .head .group .btn { flex: 1; }
     .modes { grid-template-columns: minmax(0, 1fr); }
     .erow { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-    .echecks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .echecks, .echecks.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rnote { grid-column: 1; }
   }
 </style>
 </head>
@@ -184,31 +177,10 @@
       <span>Dashcam Converter <small>for Leapmotor</small></span>
     </div>
     <div class="tools">
-      <button id="settingsBtn" class="btn" type="button" aria-expanded="false" aria-controls="settingsPanel">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-        Settings
-      </button>
       <button id="themeBtn" class="btn btn-icon" type="button"></button>
     </div>
   </div>
 </header>
-
-<div id="settingsPanel" hidden>
-  <div class="wrap set">
-    <label for="set-names">File names</label>
-    <select id="set-names">
-      <option value="original">Original name from the car</option>
-      <option value="date">Date and time (yyyy-mm-dd hh-mm-ss.mp4)</option>
-    </select>
-    <label for="set-clock">Time format</label>
-    <select id="set-clock">
-      <option value="auto">Automatic (device setting)</option>
-      <option value="24">24-hour (hh:mm)</option>
-      <option value="12">12-hour (hh:mm AM/PM)</option>
-    </select>
-    <p>Dates are shown in your device’s format. File names always start with year-month-day, so they sort in recording order, and use - instead of : because : isn’t allowed in file names.</p>
-  </div>
-</div>
 
 <main class="wrap">
   <div class="intro">
@@ -225,25 +197,24 @@
     <span class="drop-hint">You’ll find them on the USB stick from your car.</span>
   </label>
 
-  <section id="modeBox" aria-label="Output">
+  <section id="modeBox" aria-label="Options">
     <div class="modes">
       <label><input type="radio" name="mode" value="lossless"><span><b>Lossless</b><small>Fast, original quality.</small></span></label>
       <label><input type="radio" name="mode" value="edit" id="modeEdit"><span><b>Edit</b><small>Choose cameras, hide speed, date or VIN. Re-encodes, so it takes longer: how long depends on your device’s graphics chip (GPU).</small></span></label>
     </div>
-    <div id="losslessOpts" class="opts">
-      <label for="opt-cam">Camera</label>
-      <select id="opt-cam">
-        <option value="all">All four cameras</option>
-        <option value="front">Front</option>
-        <option value="rear">Rear</option>
-        <option value="left">Left</option>
-        <option value="right">Right</option>
-      </select>
-      <p id="camNote" hidden>Only changes what is shown. The file still contains all cameras. To really remove them, use Edit.</p>
-    </div>
-    <div id="editOpts" hidden>
-      <div class="egrid">
-        <div class="erow">
+    <div class="egrid">
+      <div class="erow" id="losslessOpts">
+        <span class="elabel" id="lbl-cam">Camera</span>
+        <div class="echecks five" id="opt-cam" role="radiogroup" aria-labelledby="lbl-cam">
+          <label><input type="radio" name="cam" value="all"> All four</label>
+          <label><input type="radio" name="cam" value="front"> Front</label>
+          <label><input type="radio" name="cam" value="rear"> Rear</label>
+          <label><input type="radio" name="cam" value="left"> Left</label>
+          <label><input type="radio" name="cam" value="right"> Right</label>
+        </div>
+        <p class="rnote" id="camNote" hidden>Only changes what is shown. The file still contains all cameras. To really remove them, use Edit.</p>
+      </div>
+      <div class="erow edit-only">
         <span class="elabel" id="lbl-cams">Cameras</span>
         <div class="echecks" id="opt-cams" role="group" aria-labelledby="lbl-cams">
           <label><input type="checkbox" value="front"> Front</label>
@@ -251,28 +222,43 @@
           <label><input type="checkbox" value="left"> Left</label>
           <label><input type="checkbox" value="right"> Right</label>
         </div>
-        </div>
-        <div class="erow">
+      </div>
+      <div class="erow edit-only">
         <span class="elabel" id="lbl-hide">Hide</span>
         <div class="echecks" role="group" aria-labelledby="lbl-hide">
           <label><input type="checkbox" id="opt-speed"> Speed</label>
           <label><input type="checkbox" id="opt-date"> Date and time</label>
           <label><input type="checkbox" id="opt-vin"> VIN</label>
         </div>
-        </div>
-        <div class="erow">
+      </div>
+      <div class="erow edit-only">
         <span class="elabel" id="lbl-files">Files</span>
         <div class="echecks" role="group" aria-labelledby="lbl-files">
           <label class="wide"><input type="checkbox" id="opt-separate"> Save each camera as a separate file</label>
         </div>
-        </div>
       </div>
-      <div class="eapply">
-        <button id="applyBtn" class="btn btn-primary" type="button" disabled>Apply</button>
-        <span id="applyState" aria-live="polite"></span>
+      <div class="erow">
+        <label class="elabel" for="set-names">File names</label>
+        <select id="set-names">
+          <option value="original">Original name from the car</option>
+          <option value="date">Date and time (yyyy-mm-dd hh-mm-ss.mp4)</option>
+        </select>
       </div>
-      <p class="enote">Hidden parts are replaced by black, so they can’t be recovered. Hiding the date also removes it from the file and from file names.</p>
+      <div class="erow">
+        <label class="elabel" for="set-clock">Time format</label>
+        <select id="set-clock">
+          <option value="auto">Automatic (device setting)</option>
+          <option value="24">24-hour (hh:mm)</option>
+          <option value="12">12-hour (hh:mm AM/PM)</option>
+        </select>
+      </div>
     </div>
+    <div class="eapply edit-only">
+      <button id="applyBtn" class="btn btn-primary" type="button" disabled>Apply</button>
+      <span id="applyState" aria-live="polite"></span>
+    </div>
+    <p class="enote edit-only">Hidden parts are replaced by black, so they can’t be recovered. Hiding the date also removes it from the file and from file names.</p>
+    <p class="enote">Dates follow your device’s format. File names start with year-month-day, so they sort in recording order.</p>
     <p id="editUnsupported" hidden>Your browser can’t re-encode video, so Edit is not available. Use Chrome, Edge or Safari.</p>
   </section>
 

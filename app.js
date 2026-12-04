@@ -43,13 +43,7 @@ $('themeBtn').onclick = () => {
 darkQuery.addEventListener('change', paintThemeBtn);
 paintThemeBtn();
 
-// --- Settings panel ---
-$('settingsBtn').onclick = () => {
-  const open = $('settingsPanel').hidden;
-  $('settingsPanel').hidden = !open;
-  $('settingsBtn').setAttribute('aria-expanded', String(open));
-};
-
+// --- Settings (file names, time format) ---
 const canSaveAs = 'showSaveFilePicker' in window; // Chrome/Edge on desktop
 $('saveAll').hidden = !canSaveAs;
 const settings = { names: 'original', clock: 'auto' };
@@ -94,11 +88,12 @@ try {
 } catch (e) { /* private mode or bad data */ }
 const modeRadios = [...document.querySelectorAll('input[name="mode"]')];
 const camBoxes = [...$('opt-cams').querySelectorAll('input')];
+const camRadios = [...$('opt-cam').querySelectorAll('input')];
 function paintOpts() {
   for (const r of modeRadios) r.checked = r.value === opts.mode;
   $('losslessOpts').hidden = opts.mode !== 'lossless';
-  $('editOpts').hidden = opts.mode !== 'edit';
-  $('opt-cam').value = opts.cam;
+  for (const el of document.querySelectorAll('.edit-only')) el.hidden = opts.mode !== 'edit';
+  for (const r of camRadios) r.checked = r.value === opts.cam;
   $('camNote').hidden = opts.cam === 'all';
   for (const b of camBoxes) b.checked = opts.cams.includes(b.value);
   $('opt-separate').checked = opts.separate;
@@ -112,7 +107,7 @@ function saveOpts() {
 }
 // A changed mode or camera changes the previewed video itself, so the preview closes.
 for (const r of modeRadios) r.addEventListener('change', () => { opts.mode = r.value; closePreview(); saveOpts(); });
-$('opt-cam').addEventListener('change', () => { opts.cam = $('opt-cam').value; closePreview(); saveOpts(); });
+for (const r of camRadios) r.addEventListener('change', () => { opts.cam = r.value; closePreview(); saveOpts(); });
 // Edit options are a draft until Apply: the checkboxes show the draft, saving uses the applied options.
 const hideKeys = Object.keys(opts.hide);
 const draft = () => ({
