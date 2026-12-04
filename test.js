@@ -75,3 +75,24 @@ assert(clips.flatMap((c) => c.aus)[first].key, 'starts on a keyframe');
 assert(cut.info.durationSec >= to - from && cut.info.durationSec <= to - from + 2, `trim length ${cut.info.durationSec}`);
 assert(cut.info.startUs > merged.info.startUs, 'trimmed file keeps its real recording time');
 console.log('OK trim', cut.info.durationSec + 's', t.length, 'frames');
+
+// Lossless single camera: SPS crop shows one 640x480 quadrant; every in-stream SPS is cropped too.
+const { cropSPS, crop, QUADRANTS, parseSPS } = require('./converter.js');
+for (const cam of Object.keys(QUADRANTS)) {
+  const [x, y] = QUADRANTS[cam];
+  const s = parseSPS(cropSPS(clips[0].sps, { x, y, w: 640, h: 480 }));
+  assert.deepStrictEqual([s.width, s.height], [640, 480], cam);
+  const out = mux([crop(parse(read(inputs[0])), cam)]);
+  assert.strictEqual(out.info.width, 640);
+  assert.strictEqual(out.info.height, 480);
+  const spsInStream = out.blobParts.slice(3).filter((p) => p.length > 4 && (p[0] & 31) === 7);
+  assert(spsInStream.length > 0 && spsInStream.every((p) => parseSPS(p).width === 640), 'in-stream SPS cropped');
+}
+assert.throws(() => cropSPS(clips[0].sps, { x: 700, y: 0, w: 640, h: 480 }), 'crop outside the frame');
+assert.throws(() => crop(Object.assign(parse(read(inputs[0])), { region: new Uint8Array(1) }), 'front'), 'packed clip refused');
+const camTrim = mux(trim([crop(parse(read(inputs[0])), 'front')], 10, 20));
+assert.strictEqual(camTrim.info.width, 640, 'trim keeps crop');
+const anon = mux([parse(read(inputs[0]))], { anonymous: true });
+assert.strictEqual(anon.info.startUs, null);
+assert(anon.blobParts[1].subarray(20, 28).every((v) => v === 0), 'mvhd creation/modification time is 0');
+console.log('OK crop');

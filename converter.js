@@ -25,11 +25,13 @@
     const bits = (n) => { let v = 0; for (let i = 0; i < n; i++) v = v * 2 + bit(); return v; };
     const ue = () => { let z = 0; while (!bit()) { if (++z > 31) throw new Error('Bad SPS'); } return (2 ** z - 1) + bits(z); };
     const se = () => { const v = ue(); return v & 1 ? (v + 1) / 2 : -v / 2; };
-    return { bit, bits, ue, se };
+    return { bit, bits, ue, se, pos: () => pos };
   }
 
-  function parseSPS(nal) {
-    const r = bitReader(rbsp(nal.subarray(1)));
+  // Reads the SPS up to the cropping fields; also returns where they sit, for cropSPS.
+  function readSPS(nal) {
+    const data = rbsp(nal.subarray(1));
+    const r = bitReader(data);
     const profile = r.bits(8), compat = r.bits(8), level = r.bits(8);
     r.ue();
     let chroma = 1;
@@ -57,15 +59,60 @@
     const frameMbsOnly = r.bit();
     if (!frameMbsOnly) r.bit();
     r.bit();
+    const cropAt = r.pos();
     let cl = 0, cr = 0, ct = 0, cb = 0;
     if (r.bit()) { cl = r.ue(); cr = r.ue(); ct = r.ue(); cb = r.ue(); }
+    const cropEnd = r.pos();
     const cropX = chroma === 0 || chroma === 3 ? 1 : 2;
     const cropY = (chroma === 1 ? 2 : 1) * (2 - frameMbsOnly);
     const width = mbW * 16 - (cl + cr) * cropX;
     const height = (2 - frameMbsOnly) * mbH * 16 - (ct + cb) * cropY;
     // Corrupt SPS would otherwise silently wrap into the 16-bit MP4 size fields.
     if (!(width > 0 && height > 0 && width <= 8192 && height <= 8192)) throw new Error('Unsupported or damaged video header');
+    return { profile, compat, level, width, height, data, cropAt, cropEnd, cropX, cropY, codedW: mbW * 16, codedH: (2 - frameMbsOnly) * mbH * 16 };
+  }
+  function parseSPS(nal) {
+    const { profile, compat, level, width, height } = readSPS(nal);
     return { profile, compat, level, width, height };
+  }
+
+  // Same SPS, but with frame cropping set so decoders show only rect {x, y, w, h}. Lossless: the
+  // frame data is untouched, the hidden area stays in the file.
+  function cropSPS(nal, rect) {
+    const s = readSPS(nal);
+    const crop = [rect.x / s.cropX, (s.codedW - rect.x - rect.w) / s.cropX, rect.y / s.cropY, (s.codedH - rect.y - rect.h) / s.cropY];
+    if (!crop.every((v) => Number.isInteger(v) && v >= 0)) throw new Error('Crop area does not fit this video');
+    const out = [];
+    const bitAt = (i) => (s.data[i >> 3] >> (7 - (i & 7))) & 1;
+    let stop = s.data.length * 8 - 1;
+    while (stop > s.cropEnd && !bitAt(stop)) stop--; // rbsp stop bit
+    for (let i = 0; i < s.cropAt; i++) out.push(bitAt(i));
+    out.push(1);
+    for (const v of crop) { const b = (v + 1).toString(2); for (let i = 1; i < b.length; i++) out.push(0); for (const d of b) out.push(+d); }
+    for (let i = s.cropEnd; i < stop; i++) out.push(bitAt(i));
+    out.push(1);
+    while (out.length % 8) out.push(0);
+    const bytes = [nal[0]];
+    let zeros = 0;
+    for (let i = 0; i < out.length; i += 8) {
+      let v = 0;
+      for (let j = 0; j < 8; j++) v = v * 2 + out[i + j];
+      if (zeros >= 2 && v <= 3) { bytes.push(3); zeros = 0; } // emulation prevention
+      bytes.push(v);
+      zeros = v === 0 ? zeros + 1 : 0;
+    }
+    return Uint8Array.from(bytes);
+  }
+
+  // Each camera's 640x480 spot in the 1280x960 recording.
+  const QUADRANTS = { front: [0, 0], rear: [640, 0], left: [0, 480], right: [640, 480] };
+  // Clip showing one camera. Needs an unpacked clip with Uint8Array NALs: every in-stream SPS is
+  // swapped too, since players re-read it at each keyframe.
+  function crop(clip, cam) {
+    if (clip.region) throw new Error('crop needs an unpacked clip');
+    const [x, y] = QUADRANTS[cam];
+    const sps = cropSPS(clip.sps, { x, y, w: 640, h: 480 });
+    return { ...clip, sps, aus: clip.aus.map((a) => ({ ...a, nals: a.nals.map((n) => ((n[0] & 31) === 7 ? sps : n)) })) };
   }
 
   // Leapmotor SEI: type 5 (user data unregistered), fixed UUID, then u64 LE timestamp in ns.
@@ -191,7 +238,8 @@
   }
 
   // Mux one or more parsed clips (in play order) into one MP4. Output: { blobParts, info }, a fast-start MP4.
-  function mux(clips) {
+  // opts.anonymous: leave the recording date out of the file.
+  function mux(clips, opts = {}) {
     const { sps, pps } = clips[0];
     const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
     for (const c of clips) {
@@ -207,7 +255,7 @@
     if (durTicks > 0xffffffff) throw new Error('Video too long (over 13 hours)');
     const durMs = Math.round((durTicks * 1000) / TIMESCALE);
     const startUs = exact ? aus[0].ts : Date.now() * 1000;
-    const mp4Time = Math.floor(startUs / 1e6) + 2082844800; // seconds since 1904
+    const mp4Time = opts.anonymous ? 0 : Math.floor(startUs / 1e6) + 2082844800; // seconds since 1904
 
     // Sample layout in the mdat payload. A packed clip contributes its whole buffer as one part
     // (fast); otherwise each NAL gets a 4-byte length part.
@@ -242,7 +290,7 @@
     return {
       blobParts: [ftyp, moovBox, mdatHead, ...dataParts],
       samples: { offsets: offsetsFrom(head), sizes },
-      info: { width: info.w, height: info.h, frames: aus.length, durationSec: durMs / 1000, exactTiming: exact, startUs: exact ? startUs : null },
+      info: { width: info.w, height: info.h, frames: aus.length, durationSec: durMs / 1000, exactTiming: exact, startUs: exact && !opts.anonymous ? startUs : null },
     };
   }
 
@@ -299,7 +347,7 @@
 
   function convert(bytes) { const clip = parse(bytes); pack(bytes, clip); return mux([clip]); }
 
-  const api = { convert, parse, pack, mux, trim, parseSPS, seiTimeUs };
+  const api = { convert, parse, pack, mux, trim, parseSPS, seiTimeUs, cropSPS, crop, QUADRANTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LeapDashcam = api;
 })(this);
