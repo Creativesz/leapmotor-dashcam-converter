@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/preview.jpg" alt="The converter in a light and a dark browser window, with the light/dark button at the top right highlighted. Both show one merged trip and the clip list with Preview, Download, Save as and Remove buttons." width="860">
+  <img src="docs/modes.jpg" alt="The converter in a light and a dark browser window. The light one has Lossless mode highlighted, with Camera set to Front. The dark one has Edit mode highlighted: all four cameras ticked, date and VIN hidden, options applied. Below are one merged trip and the clip list with Preview, Download and Save as buttons." width="860">
 </p>
 
 ---

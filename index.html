@@ -99,7 +99,7 @@
   .erow + .erow { border-top: 1px solid var(--line); }
   .erow:nth-child(even) { background: var(--surface-2); }
   .elabel { font-weight: 600; font-size: 14px; }
-  .echecks { display: grid; grid-template-columns: repeat(4, 9rem); gap: 6px 12px; }
+  .echecks { display: grid; grid-template-columns: repeat(4, minmax(0, 9rem)); gap: 6px 12px; }
   .echecks label { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
   .echecks label.wide { grid-column: 1 / -1; }
   .echecks input { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
