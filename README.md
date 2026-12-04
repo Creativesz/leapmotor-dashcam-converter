@@ -70,7 +70,7 @@ Above the list you choose how videos are saved. Your choice is remembered.
 
 **Lossless** *(default)*: the video is repackaged without touching the picture. Instant, same quality.
 
-- **Camera:** all four *(default)*, or only Front, Rear, Left or Right. With one camera, players show only that camera, but **the file still contains all four**: another player or tool could show them, and the file is as large as the full one. To really remove cameras, use Edit.
+- **Camera:** all four *(default, also each time you open the page)*, or only Front, Rear, Left or Right. With one camera, players show only that camera, but **the file still contains all four**: another player or tool could show them, and the file is as large as the full one. To really remove cameras, use Edit.
 
 **Edit**: the video is re-encoded in your browser. Quality stays close to the original. It's slower, and how much depends on your device's graphics chip (GPU): for example about 3 minutes for a 14-minute trip on a computer. The button shows the progress; click it again to cancel.
 

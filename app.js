@@ -88,7 +88,6 @@ const opts = { mode: 'lossless', cam: 'all', cams: [...CAMS], separate: false, h
 try {
   const s = JSON.parse(localStorage.getItem('edit') || '{}');
   if (['lossless', 'edit'].includes(s.mode)) opts.mode = s.mode;
-  if (['all', ...CAMS].includes(s.cam)) opts.cam = s.cam;
   if (Array.isArray(s.cams) && s.cams.some((x) => CAMS.includes(x))) opts.cams = CAMS.filter((x) => s.cams.includes(x));
   opts.separate = s.separate === true;
   if (s.hide) for (const k of Object.keys(opts.hide)) opts.hide[k] = s.hide[k] === true;
