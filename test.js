@@ -116,3 +116,14 @@ assert.strictEqual(sideDate.x, 1014 - 640, 'rear is first tile, date box follows
 assert.deepStrictEqual(E.outputs({ cams: ['rear', 'front'], separate: true }), [{ cams: ['front'], suffix: ' front' }, { cams: ['rear'], suffix: ' rear' }]);
 assert.deepStrictEqual(E.outputs({ cams: ['rear', 'front'], separate: false }), [{ cams: ['rear', 'front'], suffix: '' }]);
 console.log('OK layout');
+
+// Re-encoded frames carry no car timestamps; retime puts the source times back.
+const src = parse(read(inputs[0]));
+const srcTs = src.aus.map((x) => x.ts);
+const bare = parse(read(inputs[0]));
+bare.aus.forEach((x) => { x.ts = null; });
+assert.strictEqual(mux([E.retime(bare, srcTs)]).info.durationSec, mux([src]).info.durationSec);
+const noTimes = mux([E.retime(parse(read(inputs[0])), srcTs.map(() => null))]).info;
+assert.strictEqual(noTimes.exactTiming, false, 'no source times: 25 fps fallback');
+assert.throws(() => E.retime(bare, srcTs.slice(1)), 'frame count mismatch');
+console.log('OK retime');

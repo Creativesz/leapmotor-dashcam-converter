@@ -39,7 +39,117 @@
     return ORDER.filter((c) => cams.includes(c)).map((c) => ({ cams: [c], suffix: ' ' + c }));
   }
 
-  const api = { OVERLAYS, layout, masks, outputs };
+  // The encoder's frames have no car timestamps: give them the source frame times (null = unknown).
+  function retime(clip, ts) {
+    if (clip.aus.length !== ts.length) throw new Error(`Re-encoding gave ${clip.aus.length} frames instead of ${ts.length}`);
+    clip.aus.forEach((a, i) => { a.ts = ts[i]; });
+    return clip;
+  }
+
+  // --- Browser only: WebCodecs ---
+  const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']; // High, Main, Baseline; level 4.0 fits 1280x960
+  async function encoderConfig(width, height, bitrate) {
+    for (const codec of CODECS) {
+      const cfg = { codec, width, height, bitrate, framerate: 25, avc: { format: 'annexb' } };
+      try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch (e) { /* try the next */ }
+    }
+    return null;
+  }
+  async function supported() {
+    if (typeof VideoEncoder === 'undefined' || typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') return false;
+    return !!(await encoderConfig(1280, 960, 8e6));
+  }
+
+  const annexB = (nals) => {
+    const out = new Uint8Array(nals.reduce((s, n) => s + 4 + n.length, 0));
+    let o = 0;
+    for (const n of nals) { out.set([0, 0, 0, 1], o); out.set(n, o + 4); o += 4 + n.length; }
+    return out;
+  };
+  const concat = (parts) => {
+    const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  };
+  const aborted = () => new DOMException('Cancelled', 'AbortError');
+
+  // clips: parsed, unpacked (Uint8Array NALs), possibly trimmed. One decode pass feeds one encoder
+  // per output. Resolves to [{ blobParts, info, suffix }].
+  async function encode(clips, opts, onProgress = () => {}, signal = null) {
+    let aus = clips.flatMap((c) => c.aus);
+    aus = aus.slice(Math.max(aus.findIndex((a) => a.key), 0)); // decoding must start on a keyframe
+    if (!aus.length) throw new Error('No frames to encode');
+    const srcTs = aus.map((a) => a.ts);
+    const bytes = aus.reduce((s, a) => s + a.nals.reduce((t, n) => t + n.length, 0), 0);
+    const durSec = L.mux([{ ...clips[0], aus }]).info.durationSec;
+    const bitsPerPixel = (bytes * 8) / durSec / (1280 * 960); // per second, so the output looks like the source
+
+    let failed = null;
+    const fail = (e) => { failed = failed || e; };
+    const outs = [];
+    for (const o of outputs(opts)) {
+      const lay = layout(o.cams);
+      const cfg = await encoderConfig(lay.width, lay.height, Math.round(bitsPerPixel * lay.width * lay.height));
+      if (!cfg) throw new Error('This browser can’t encode H.264 video');
+      const canvas = new OffscreenCanvas(lay.width, lay.height);
+      const out = { ...o, lay, boxes: masks(lay, opts.hide || {}), ctx: canvas.getContext('2d'), canvas, chunks: [], last: -1 };
+      out.enc = new VideoEncoder({
+        output: (chunk) => {
+          if (chunk.timestamp <= out.last) fail(new Error('Encoder reordered frames')); // mux can't store B-frames
+          out.last = chunk.timestamp;
+          const b = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(b);
+          out.chunks.push(b);
+        },
+        error: fail,
+      });
+      out.enc.configure(cfg);
+      outs.push(out);
+    }
+    let done = 0;
+    const dec = new VideoDecoder({
+      output: (frame) => {
+        try {
+          const i = frame.timestamp;
+          for (const o of outs) {
+            o.ctx.fillStyle = '#000';
+            o.ctx.fillRect(0, 0, o.lay.width, o.lay.height);
+            for (const t of o.lay.tiles) o.ctx.drawImage(frame, t.sx, t.sy, 640, 480, t.dx, t.dy, 640, 480);
+            for (const m of o.boxes) o.ctx.fillRect(m.x, m.y, m.w, m.h);
+            const vf = new VideoFrame(o.canvas, { timestamp: i * 40000, duration: 40000 });
+            o.enc.encode(vf, { keyFrame: i % 25 === 0 });
+            vf.close();
+          }
+          onProgress(++done / aus.length);
+        } catch (e) { fail(e); } finally { frame.close(); }
+      },
+      error: fail,
+    });
+    const sps = clips[0].sps;
+    dec.configure({ codec: 'avc1.' + [1, 2, 3].map((i) => sps[i].toString(16).padStart(2, '0')).join('') });
+    const busy = () => dec.decodeQueueSize > 8 || outs.some((o) => o.enc.encodeQueueSize > 8);
+    try {
+      for (let i = 0; i < aus.length; i++) {
+        while (busy() && !failed && !(signal && signal.aborted)) await new Promise((r) => setTimeout(r, 4));
+        if (signal && signal.aborted) throw aborted();
+        if (failed) throw failed;
+        dec.decode(new EncodedVideoChunk({ type: aus[i].key ? 'key' : 'delta', timestamp: i, data: annexB(aus[i].nals) }));
+      }
+      await dec.flush();
+      await Promise.all(outs.map((o) => o.enc.flush()));
+      if (failed) throw failed;
+      if (signal && signal.aborted) throw aborted();
+    } finally {
+      for (const c of [dec, ...outs.map((o) => o.enc)]) if (c.state !== 'closed') c.close();
+    }
+    return outs.map((o) => {
+      const clip = retime(L.parse(concat(o.chunks)), srcTs);
+      return { ...L.mux([clip], { anonymous: !!(opts.hide && opts.hide.date) }), suffix: o.suffix };
+    });
+  }
+
+  const api = { OVERLAYS, layout, masks, outputs, retime, supported, encode };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LeapEncoder = api;
 })(this);
