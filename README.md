@@ -72,13 +72,13 @@ Above the list you choose how videos are saved. Your choice is remembered.
 
 - **Camera:** all four *(default)*, or only Front, Rear, Left or Right. With one camera, players show only that camera, but **the file still contains all four**: another player or tool could show them, and the file is as large as the full one. To really remove cameras, use Edit.
 
-**Edit**: the video is re-encoded in your browser. Quality stays close to the original. It's slower: on a computer, roughly a minute for a 6-minute trip. The button shows the progress; click it again to cancel.
+**Edit**: the video is re-encoded in your browser. Quality stays close to the original. It's slower, and how much depends on your device's graphics chip (GPU): for example about 3 minutes for a 14-minute trip on a computer. The button shows the progress; click it again to cancel.
 
 - **Cameras:** tick the cameras you want. One camera gives a 640×480 video, two are placed side by side, three keep the 2×2 layout with the left-out camera black.
 - **Save each camera as a separate file:** one video per ticked camera, named for example `… front.mp4`.
 - **Hide:** Speed (front camera), Date and time (rear camera), VIN (right camera). Each is covered with a black box; the original pixels are not in the file. **Hiding the date also removes the recording date from the file and from the file names**, which become `video 1.mp4`, `trip 1.mp4` and so on.
 
-The preview in Edit mode shows the original video with black boxes where the saved video will be black.
+Tick the options, then click **Apply**: next to the button you see whether your changes are in use. The preview in Edit mode shows the original video with black boxes where the saved video will be black.
 
 Edit needs a browser that can encode video (WebCodecs). See [Supported browsers](#supported-browsers-and-devices).
 

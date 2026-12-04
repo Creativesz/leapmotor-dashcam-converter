@@ -104,6 +104,7 @@ function paintOpts() {
   for (const b of camBoxes) b.checked = opts.cams.includes(b.value);
   $('opt-separate').checked = opts.separate;
   for (const k of Object.keys(opts.hide)) $('opt-' + k).checked = opts.hide[k];
+  paintApply();
 }
 function saveOpts() {
   try { localStorage.setItem('edit', JSON.stringify(opts)); } catch (e) { /* private mode */ }
@@ -113,16 +114,22 @@ function saveOpts() {
 // A changed mode or camera changes the previewed video itself, so the preview closes.
 for (const r of modeRadios) r.addEventListener('change', () => { opts.mode = r.value; closePreview(); saveOpts(); });
 $('opt-cam').addEventListener('change', () => { opts.cam = $('opt-cam').value; closePreview(); saveOpts(); });
-for (const b of camBoxes) {
-  b.addEventListener('change', () => {
-    const next = CAMS.filter((x) => camBoxes.find((y) => y.value === x).checked);
-    if (!next.length) { b.checked = true; return; } // at least one camera
-    opts.cams = next;
-    saveOpts();
-  });
+// Edit options are a draft until Apply: the checkboxes show the draft, saving uses the applied options.
+const hideKeys = Object.keys(opts.hide);
+const draft = () => ({
+  cams: CAMS.filter((x) => camBoxes.find((y) => y.value === x).checked),
+  separate: $('opt-separate').checked,
+  hide: Object.fromEntries(hideKeys.map((k) => [k, $('opt-' + k).checked])),
+});
+function paintApply() {
+  const dirty = JSON.stringify(draft()) !== JSON.stringify({ cams: opts.cams, separate: opts.separate, hide: opts.hide });
+  $('applyBtn').disabled = !dirty;
+  $('applyState').className = dirty ? 'todo' : 'ok';
+  $('applyState').textContent = dirty ? 'Changes not applied yet' : '✓ Applied: saving uses these options';
 }
-$('opt-separate').addEventListener('change', () => { opts.separate = $('opt-separate').checked; saveOpts(); });
-for (const k of Object.keys(opts.hide)) $('opt-' + k).addEventListener('change', () => { opts.hide[k] = $('opt-' + k).checked; saveOpts(); });
+for (const b of camBoxes) b.addEventListener('change', () => { if (!camBoxes.some((y) => y.checked)) b.checked = true; paintApply(); }); // at least one camera
+for (const id of ['opt-separate', ...hideKeys.map((k) => 'opt-' + k)]) $(id).addEventListener('change', paintApply);
+$('applyBtn').addEventListener('click', () => { Object.assign(opts, draft()); saveOpts(); });
 paintOpts();
 LeapEncoder.supported().then((ok) => {
   if (ok) return;
