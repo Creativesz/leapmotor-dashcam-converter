@@ -190,7 +190,7 @@ function addButtons(li, files, getName) {
     btn.dataset.act = act;
     btn.innerHTML = icon + '<span></span>';
     btn.lastChild.textContent = text;
-    btn.onclick = () => fn(files, getName(), li, act);
+    btn.onclick = () => fn(files, getName(), li, act, getName);
     box.appendChild(btn);
   }
   labelButtons(li);
@@ -369,28 +369,35 @@ let encodeQueue = Promise.resolve(); // one re-encode at a time: each already us
 
 // The videos one click makes, with the options as they are now: [{ blob, suffix, info }].
 // More than one only for "Save each camera as a separate file".
-async function build(files, range, onProgress, signal) {
+async function build(files, range, onProgress, signal, o = opts) {
   const cut = (clips) => (range ? LeapDashcam.trim(clips, range.from, range.to) : clips);
-  if (opts.mode !== 'edit') {
-    const clips = opts.cam === 'all' ? await readClips(files) : await readCropped(files, opts.cam);
+  if (o.mode !== 'edit') {
+    const clips = o.cam === 'all' ? await readClips(files) : await readCropped(files, o.cam);
     const out = LeapDashcam.mux(cut(clips));
-    return [{ blob: new Blob(out.blobParts, { type: 'video/mp4' }), suffix: opts.cam === 'all' ? '' : ' ' + opts.cam, info: out.info }];
+    return [{ blob: new Blob(out.blobParts, { type: 'video/mp4' }), suffix: o.cam === 'all' ? '' : ' ' + o.cam, info: out.info }];
   }
-  const job = { cams: [...opts.cams], separate: opts.separate, hide: { ...opts.hide } };
-  const run = encodeQueue.then(async () => {
-    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+  const job = { cams: [...o.cams], separate: o.separate, hide: { ...o.hide } };
+  // Wait for the running encode, but let Cancel end the wait at once. The next job still waits
+  // for the running one: release only fires after prev.
+  const prev = encodeQueue;
+  let release;
+  encodeQueue = new Promise((r) => { release = r; });
+  const cancelled = new Promise((_, rej) => signal.addEventListener('abort', () => rej(new DOMException('Cancelled', 'AbortError')), { once: true }));
+  cancelled.catch(() => {});
+  try {
+    await Promise.race([prev, cancelled]);
     // shortcut: whole files sit in memory while encoding (~0.5 GB for a 15-minute trip); read frames from the files instead if long trips run out of memory.
     const clips = [];
     for (const file of files) clips.push(LeapDashcam.parse(new Uint8Array(await file.arrayBuffer())));
     const outs = await LeapEncoder.encode(cut(clips), job, onProgress, signal);
-    return outs.map((o) => ({ blob: new Blob(o.blobParts, { type: 'video/mp4' }), suffix: o.suffix, info: o.info }));
-  });
-  encodeQueue = run.catch(() => {});
-  return run;
+    return outs.map((x) => ({ blob: new Blob(x.blobParts, { type: 'video/mp4' }), suffix: x.suffix, info: x.info }));
+  } finally {
+    prev.then(release);
+  }
 }
-const manyFiles = () => opts.mode === 'edit' && opts.separate && opts.cams.length > 1;
+const manyFiles = (o) => o.mode === 'edit' && o.separate && o.cams.length > 1;
 // Suffix of the single file a click makes (needed for the save dialog, before building).
-const suffixNow = () => (opts.mode === 'edit' ? (opts.separate ? ' ' + opts.cams[0] : '') : (opts.cam === 'all' ? '' : ' ' + opts.cam));
+const suffixNow = (o) => (o.mode === 'edit' ? (o.separate ? ' ' + o.cams[0] : '') : (o.cam === 'all' ? '' : ' ' + o.cam));
 
 // Disables the row's buttons and shows "Preparing…" on the one that was used. A cancellable job
 // (re-encoding) keeps that button enabled as "Cancel 42%". Returns true if the user cancelled.
@@ -440,14 +447,16 @@ async function writeAll(dir, results, name) {
   for (const r of results) await writeTo(await dir.getFileHandle(await freeName(dir, withSuffix(name, r.suffix)), { create: true }), r.blob);
 }
 // The dialog must open first, while the click still counts as user input; several files go to a folder.
+// The name was made with the options at click time; the video is built with the same ones.
 async function pickAndSave(files, range, name, onProgress, signal) {
-  if (manyFiles()) {
+  const o = structuredClone(opts);
+  if (manyFiles(o)) {
     const dir = await showDirectoryPicker({ mode: 'readwrite' });
-    await writeAll(dir, await build(files, range, onProgress, signal), name);
+    await writeAll(dir, await build(files, range, onProgress, signal, o), name);
     return;
   }
-  const target = await showSaveFilePicker({ suggestedName: withSuffix(name, suffixNow()), types: [MP4_TYPE] });
-  await writeTo(target, (await build(files, range, onProgress, signal))[0].blob);
+  const target = await showSaveFilePicker({ suggestedName: withSuffix(name, suffixNow(o)), types: [MP4_TYPE] });
+  await writeTo(target, (await build(files, range, onProgress, signal, o))[0].blob);
 }
 
 const editing = () => opts.mode === 'edit';
@@ -478,9 +487,10 @@ async function saveAll(dir) {
   for (const item of items.filter((i) => i.state === 'ok')) {
     if (!items.includes(item)) continue; // removed meanwhile
     const cancelled = await withBusy(item.li, 'download', async (p, s) => {
+      const name = clipName(item); // same options as the build that starts right after
       const results = await build([item.file], null, p, s);
-      if (dir) await writeAll(dir, results, clipName(item));
-      else { await deliver(results, clipName(item)); await pause(); }
+      if (dir) await writeAll(dir, results, name);
+      else { await deliver(results, name); await pause(); }
     }, editing());
     if (cancelled) break;
   }
@@ -520,7 +530,7 @@ trimBar.className = 'trim';
 trimBar.innerHTML = '<span class="trange">Trim <b></b> – <b></b></span><div class="tbtns"></div>'
   + '<p class="thint">Play or scrub to a moment and click <b>Set start</b> or <b>Set end</b>. The cut begins at the nearest keyframe, up to a second earlier.</p>';
 previewBox.appendChild(trimBar);
-let cur = null; // { files, clips, name, from, to } of the video in the player
+let cur = null; // { files, clips, getName, from, to } of the video in the player; the name is asked at click time
 const [fromEl, toEl] = trimBar.querySelectorAll('.trange b');
 function paintTrim() { fromEl.textContent = fmtDur(cur.from); toEl.textContent = fmtDur(cur.to); }
 function setTrim(which) {
@@ -530,9 +540,10 @@ function setTrim(which) {
   paintTrim();
 }
 function trimName() {
-  if (anon()) return cur.name.replace(/\.mp4$/, '_trim.mp4');
+  const name = cur.getName();
+  if (anon()) return name.replace(/\.mp4$/, '_trim.mp4');
   const info = LeapDashcam.mux(LeapDashcam.trim(cur.clips, cur.from, cur.to)).info;
-  return settings.names === 'date' && info.startUs ? spanName(info.startUs, endUs(info)) : cur.name.replace(/\.mp4$/, '_trim.mp4');
+  return settings.names === 'date' && info.startUs ? spanName(info.startUs, endUs(info)) : name.replace(/\.mp4$/, '_trim.mp4');
 }
 const trimActions = [
   ['tstart', 'Set start', '', () => setTrim('from')],
@@ -568,7 +579,7 @@ function closePreview() {
   previewBox.remove();
   cur = null;
 }
-function preview(files, name, li, act) {
+function preview(files, name, li, act, getName) {
   const seq = ++previewSeq;
   return withBusy(li, act, async () => {
     const clips = await readClips(files);
@@ -580,7 +591,7 @@ function preview(files, name, li, act) {
     if (seq !== previewSeq) { URL.revokeObjectURL(url); return; }
     if (player.src) URL.revokeObjectURL(player.src);
     player.src = url;
-    cur = { files, clips, name, from: 0, to: out.info.durationSec };
+    cur = { files, clips, getName, from: 0, to: out.info.durationSec };
     paintMasks();
     paintTrim();
     previewBox.querySelector('.ptitle').textContent = li.querySelector('.title').textContent;
