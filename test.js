@@ -96,3 +96,23 @@ const anon = mux([parse(read(inputs[0]))], { anonymous: true });
 assert.strictEqual(anon.info.startUs, null);
 assert(anon.blobParts[1].subarray(20, 28).every((v) => v === 0), 'mvhd creation/modification time is 0');
 console.log('OK crop');
+
+// Edit mode layout: which camera goes where, and where the black boxes land.
+const E = require('./encoder.js');
+assert.deepStrictEqual([E.layout(['front']).width, E.layout(['front']).height], [640, 480]);
+assert.deepStrictEqual(E.layout(['left', 'front']).tiles.map((t) => [t.cam, t.dx, t.dy]), [['front', 0, 0], ['left', 640, 0]]);
+assert.deepStrictEqual([E.layout(['left', 'front']).width, E.layout(['left', 'front']).height], [1280, 480]);
+const three = E.layout(['front', 'rear', 'right']);
+assert.deepStrictEqual([three.width, three.height], [1280, 960]);
+assert.deepStrictEqual(three.tiles.map((t) => [t.cam, t.sx, t.sy, t.dx, t.dy]), [['front', 0, 0, 0, 0], ['rear', 640, 0, 640, 0], ['right', 640, 480, 640, 480]]);
+assert.strictEqual(E.layout(['front', 'rear', 'left', 'right']).tiles.length, 4);
+assert.strictEqual(E.masks(E.layout(['front', 'rear', 'left']), { vin: true }).length, 0, 'no VIN box without right camera');
+assert.strictEqual(E.masks(E.layout(['rear']), { speed: true }).length, 0, 'no speed box without front camera');
+assert.deepStrictEqual(E.masks(E.layout(['front', 'rear', 'left', 'right']), { vin: true }), [{ x: 964, y: 895, w: 308, h: 36 }]);
+const v = E.masks(E.layout(['right']), { vin: true })[0];
+assert.deepStrictEqual(v, { x: 324, y: 415, w: 308, h: 36 }, 'VIN box moved into the single-camera frame');
+const sideDate = E.masks(E.layout(['rear', 'left']), { date: true })[0];
+assert.strictEqual(sideDate.x, 1014 - 640, 'rear is first tile, date box follows it');
+assert.deepStrictEqual(E.outputs({ cams: ['rear', 'front'], separate: true }), [{ cams: ['front'], suffix: ' front' }, { cams: ['rear'], suffix: ' rear' }]);
+assert.deepStrictEqual(E.outputs({ cams: ['rear', 'front'], separate: false }), [{ cams: ['rear', 'front'], suffix: '' }]);
+console.log('OK layout');
