@@ -26,6 +26,7 @@
 
 - [Features](#features)
 - [How to use](#how-to-use)
+- [Lossless and Edit](#lossless-and-edit)
 - [Buttons](#buttons)
 - [Settings](#settings)
 - [Supported browsers and devices](#supported-browsers-and-devices)
@@ -42,6 +43,8 @@
 | 🧩 **No installation** | A single web page. No command line, Python or ffmpeg. Works offline too. |
 | 🔒 **Private** | Your videos never leave your device. The page is technically blocked from making any network request. |
 | ⚡ **Lossless and fast** | The video is repackaged, not re-encoded: same quality, a fraction of a second per clip. |
+| 🎥 **Cameras** | Save only the front camera, leave one out, or save every camera as its own video. |
+| 🙈 **Hide details** | Black out the speed, the date and time, or the VIN before you share a video. |
 | ⏱️ **Correct speed** | Uses the timestamp the car stores in every frame, so 3 minutes of driving is exactly 3 minutes of video. |
 | 🚗 **Trips** | Clips recorded back to back are merged into one video per trip. |
 | 🗂️ **Tidy list** | Clips are always sorted by recording time, also when you add more later. Remove the ones you don't need. |
@@ -61,13 +64,31 @@
 > [!TIP]
 > **Offline use:** download this repository (green **Code** button → **Download ZIP**), unzip it and double-click `index.html`.
 
+## Lossless and Edit
+
+Above the list you choose how videos are saved. Your choice is remembered.
+
+**Lossless** *(default)*: the video is repackaged without touching the picture. Instant, same quality.
+
+- **Camera:** all four *(default)*, or only Front, Rear, Left or Right. With one camera, players show only that camera, but **the file still contains all four**: another player or tool could show them, and the file is as large as the full one. To really remove cameras, use Edit.
+
+**Edit**: the video is re-encoded in your browser. Quality stays close to the original. It's slower: on a computer, roughly a minute for a 6-minute trip. The button shows the progress; click it again to cancel.
+
+- **Cameras:** tick the cameras you want. One camera gives a 640×480 video, two are placed side by side, three keep the 2×2 layout with the left-out camera black.
+- **Save each camera as a separate file:** one video per ticked camera, named for example `… front.mp4`.
+- **Hide:** Speed (front camera), Date and time (rear camera), VIN (right camera). Each is covered with a black box; the original pixels are not in the file. **Hiding the date also removes the recording date from the file and from the file names**, which become `video 1.mp4`, `trip 1.mp4` and so on.
+
+The preview in Edit mode shows the original video with black boxes where the saved video will be black.
+
+Edit needs a browser that can encode video (WebCodecs). See [Supported browsers](#supported-browsers-and-devices).
+
 ## Buttons
 
 | Button | What it does |
 |---|---|
 | **Preview** | Plays the clip or trip in the page, with the [trim](#trimming) controls below it. Use **✕ Close preview** to close it. |
 | **Download** | Saves the `.mp4` to your Downloads folder. |
-| **Save as…** | Lets you pick the folder and file name yourself.¹ |
+| **Save as…** | Lets you pick the folder and file name yourself. With separate camera files you pick a folder.¹ |
 | **Download all** | Downloads every clip as a separate `.mp4`. Your browser may ask once to allow multiple downloads. |
 | **Save all to folder…** | Pick one folder; every clip is saved there. Existing files are never overwritten: a new copy gets ` (2)` added to its name.¹ |
 | 🗑 **Remove** | Takes a clip off the list; trips update right away. Only the list in the page changes: the file on your USB stick or computer is not touched. |
@@ -83,7 +104,7 @@ Under the preview, you can save just a part of the clip or trip:
 2. Go to where it should end and click **Set end**.
 3. Click **Download trimmed** (or **Save trimmed as…**¹).
 
-The video is cut without re-encoding, so the quality stays the same. A video can only begin on a keyframe (about one per second), so the trimmed video may start up to a second before the point you chose. Trimmed files get `_trim` added to the original name, or, with date and time names, the start and end time of the part, for example `2026-01-01 12-03-00 to 12-04-30.mp4`.
+In Lossless mode the video is cut without re-encoding, so the quality stays the same; in Edit mode only the chosen part is re-encoded. A video can only begin on a keyframe (about one per second), so the trimmed video may start up to a second before the point you chose. Trimmed files get `_trim` added to the original name, or, with date and time names, the start and end time of the part, for example `2026-01-01 12-03-00 to 12-04-30.mp4`.
 
 ## Settings
 
@@ -104,12 +125,15 @@ Click **Settings** at the top right of the page. Your choices are remembered in 
 
 ## Supported browsers and devices
 
-| | Convert, preview and download | Save as… / Save all to folder… |
-|---|:---:|:---:|
-| Chrome, Edge (Windows, macOS, Linux) | ✅ | ✅ |
-| Firefox, Safari (computer) | ✅ | — |
-| Android: Chrome | ✅ | — |
-| iPhone and iPad: Safari | ✅ | — |
+| | Convert, preview and download | Edit mode | Save as… / Save all to folder… |
+|---|:---:|:---:|:---:|
+| Chrome, Edge (Windows, macOS, Linux) | ✅ | ✅ | ✅ |
+| Firefox, Safari (computer) | ✅ | ✅² | — |
+| Android: Chrome | ✅ | ✅² | — |
+| Android: Firefox | ✅ | — | — |
+| iPhone and iPad: Safari | ✅ | ✅² | — |
+
+² Should work in recent versions, but only Chrome on Windows has been tested. Where it isn't available, the Edit option is greyed out.
 
 A recent browser version is needed. Most testing was done in Chrome on Windows; on phones and tablets the layout was only checked at phone size. If something doesn't work on your device, please [open an issue](https://github.com/Creativesz/leapmotor-dashcam-converter/issues).
 
@@ -176,7 +200,8 @@ There is no build step and there are no dependencies.
 | [`index.html`](index.html) | Page layout, styling and the Content-Security-Policy |
 | [`theme.js`](theme.js) | Applies the saved light/dark choice before the page is drawn |
 | [`app.js`](app.js) | User interface: file list, trips, settings, preview and saving |
-| [`converter.js`](converter.js) | The conversion: H.264 parsing and MP4 writing. Also works in Node.js |
+| [`converter.js`](converter.js) | The conversion: H.264 parsing and MP4 writing, single-camera crop. Also works in Node.js |
+| [`encoder.js`](encoder.js) | Edit mode: camera layout, black boxes, re-encoding with WebCodecs |
 | [`test.js`](test.js) | Self-check against real recordings |
 
 To run the self-check (Node.js 18 or newer):
@@ -185,7 +210,7 @@ To run the self-check (Node.js 18 or newer):
 node test.js path/to/*.h264
 ```
 
-It converts every file, checks that the fast and the basic conversion produce identical frames, merges all files into one trip, checks trimming across clips, and checks the >4 GB file layout.
+It converts every file, checks that the fast and the basic conversion produce identical frames, merges all files into one trip, checks trimming across clips, the >4 GB file layout, the single-camera crop, and the Edit mode layouts and black boxes. Re-encoding itself only runs in a browser and is checked by hand.
 
 To try the page locally, open `index.html` in your browser. No server is needed.
 
