@@ -4,9 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Enforces "nothing is uploaded": the browser blocks every network request this page could make.
-     Only this site's own scripts run; videos play from local blob: data. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob:; base-uri 'none'; form-action 'none'">
-<title>Leapmotor Dashcam Converter</title>
+     Only this site's own scripts run; videos play from local blob: data.
+     img-src data: only allows the tab icon below, which is embedded in this file. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Leapmotor Dashcam Converter: .h264 to .mp4, free, in your browser</title>
+<meta name="description" content="Free online converter for Leapmotor dashcam videos. Turn the .h264 files from the USB stick (B05, C10, T03 and more) into .mp4 in your browser: lossless, with trips, preview and trimming. Nothing is uploaded.">
+<meta name="keywords" content="Leapmotor dashcam, Leapmotor B05, Leapmotor C10, Leapmotor T03, h264 to mp4, dashcam converter, dashcam trim">
+<link rel="canonical" href="https://creativesz.github.io/leapmotor-dashcam-converter/">
+<meta name="theme-color" content="#1d3a5f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d98e04' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='6' width='14' height='12' rx='2'/%3E%3Cpath d='m16 10 6-3v10l-6-3'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Leapmotor Dashcam Converter">
+<meta property="og:description" content="Convert Leapmotor dashcam .h264 files to .mp4 in your browser. Free, lossless and private: nothing is uploaded.">
+<meta property="og:url" content="https://creativesz.github.io/leapmotor-dashcam-converter/">
+<meta property="og:image" content="https://creativesz.github.io/leapmotor-dashcam-converter/docs/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Leapmotor Dashcam Converter","url":"https://creativesz.github.io/leapmotor-dashcam-converter/","description":"Free browser tool that converts Leapmotor dashcam .h264 files to .mp4 without uploading them.","applicationCategory":"MultimediaApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://opensource.org/licenses/MIT"}</script>
 <script src="theme.js"></script>
 <style>
   :root {

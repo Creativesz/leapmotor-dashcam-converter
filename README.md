@@ -22,6 +22,9 @@
 
 ---
 
+> [!NOTE]
+> **Help wanted:** this tool was built and tested with a **Leapmotor B05**. Do you drive a C10, C11, C16, T03, B10 or another model? [Try it and tell us how it went](https://github.com/Creativesz/leapmotor-dashcam-converter/issues/new?template=model_report.yml). It takes a minute and helps every owner of that model.
+
 ## Contents
 
 - [Features](#features)
@@ -29,11 +32,13 @@
 - [Lossless and Edit](#lossless-and-edit)
 - [Buttons](#buttons)
 - [Settings](#settings)
+- [Compatible Leapmotor models](#compatible-leapmotor-models)
 - [Supported browsers and devices](#supported-browsers-and-devices)
 - [Privacy](#privacy)
 - [Troubleshooting](#troubleshooting)
 - [About the dashcam files](#about-the-dashcam-files)
 - [Development](#development)
+- [Contributing](#contributing)
 - [Credits and license](#credits-and-license)
 
 ## Features
@@ -123,6 +128,16 @@ In Lossless mode the video is cut without re-encoding, so the quality stays the 
 - File names always start with year-month-day, so they sort in recording order. With the 12-hour format, files from the same day don't sort in time order (`01-00-00 PM` comes before `11-00-00 AM`).
 - The time format also changes how times are shown on the page. Dates on the page always follow your device's language, for example `Jan 1, 2026` in the US and `1 jan 2026` in the Netherlands.
 
+## Compatible Leapmotor models
+
+| Model | Status |
+|---|---|
+| **B05** | ✅ Tested |
+| **C10** | ❓ Probably works (a script for C10 files exists, see [Credits](#credits-and-license)). Not tested with this tool yet |
+| **B10, C11, C16, T03, other models** | ❓ Not tested yet |
+
+Leapmotor stores the dashcam as raw `.h264` files on the USB stick, so other models most likely work too. Please [send a model report](https://github.com/Creativesz/leapmotor-dashcam-converter/issues/new?template=model_report.yml) (works or not) and this table will be updated.
+
 ## Supported browsers and devices
 
 | | Convert, preview and download | Edit mode | Save as… / Save all to folder… |
@@ -144,6 +159,12 @@ A recent browser version is needed. Most testing was done in Chrome on Windows; 
 - No external libraries are used: what you see in this repository is all the code that runs.
 
 ## Troubleshooting
+
+<details>
+<summary><b>Can't I just open the .h264 file in VLC or another player?</b></summary>
+
+Sometimes, but raw H.264 has no timing information in a container: many players play it too fast, can't skip around, and don't show the recording time. Converting to .mp4 fixes that, and most apps, phones and editors can open the result.
+</details>
 
 <details>
 <summary><b>"No .h264 files found"</b></summary>
@@ -213,6 +234,12 @@ node test.js path/to/*.h264
 It converts every file, checks that the fast and the basic conversion produce identical frames, merges all files into one trip, checks trimming across clips, the >4 GB file layout, the single-camera crop, and the Edit mode layouts and black boxes. Re-encoding itself only runs in a browser and is checked by hand.
 
 To try the page locally, open `index.html` in your browser. No server is needed.
+
+## Contributing
+
+Bug reports, model reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and [Discussions](https://github.com/Creativesz/leapmotor-dashcam-converter/discussions) for questions and ideas. To report a security problem, see [SECURITY.md](SECURITY.md).
+
+If the tool helped you, a ⭐ on GitHub helps other Leapmotor owners find it.
 
 ## Credits and license
 

@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an idea or improvement.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to be able to do?
+      description: Describe what you're trying to achieve rather than only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+  - type: markdown
+    attributes:
+      value: The tool deliberately has no server and no dependencies, so ideas that need uploads are out of scope.
