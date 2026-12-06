@@ -8,7 +8,7 @@
      img-src data: only allows the tab icon below, which is embedded in this file. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Leapmotor Dashcam Converter: .h264 to .mp4, free, in your browser</title>
-<meta name="description" content="Free online converter for Leapmotor dashcam videos. Turn the .h264 files from the USB stick (B05, C10, T03 and more) into .mp4 in your browser: lossless, with trips, preview, trimming, camera selection and hiding of speed, date and VIN. Nothing is uploaded.">
+<meta name="description" content="Free online converter for Leapmotor dashcam videos. Turn the .h264 files from the USB stick (B05, C10, T03 and more) into .mp4 in your browser: lossless, with trips, preview, trimming, camera selection and hiding of speed, date and VIN. In 12 languages. Nothing is uploaded.">
 <meta name="keywords" content="Leapmotor dashcam, Leapmotor B05, Leapmotor C10, Leapmotor T03, h264 to mp4, dashcam converter, dashcam trim, hide VIN dashcam, dashcam single camera">
 <link rel="canonical" href="https://creativesz.github.io/leapmotor-dashcam-converter/">
 <meta name="theme-color" content="#1d3a5f">
@@ -135,12 +135,13 @@
   .row.err .state, .row.err .sub { color: var(--err); }
   .info { grid-area: info; min-width: 0; }
   .title { display: block; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-kind="trip"] .title { white-space: normal; }
   .sub { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .len { grid-area: len; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
   .rm { grid-area: rm; display: flex; }
   .btn-quiet { border-color: transparent; background: transparent; color: var(--muted); }
   .btn-quiet:hover:not(:disabled) { color: var(--err); background: var(--err-bg); border-color: transparent; }
-  .actions { grid-area: actions; display: grid; grid-auto-flow: column; grid-auto-columns: 7.5rem; gap: 8px; }
+  .actions { grid-area: actions; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(7.5rem, max-content); gap: 8px; }
 
   /* Trip timeline: one segment per clip, width = clip length */
   .timeline { display: flex; gap: 2px; height: 6px; margin-top: 8px; max-width: 26rem; }
@@ -161,6 +162,10 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } .btn, #drop { transition: none; } }
 
+  .lang { display: inline-flex; align-items: center; gap: 6px; height: var(--btn-h); padding: 0 6px 0 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); }
+  .lang:hover { border-color: var(--muted); }
+  .lang select { width: auto; max-width: 11rem; height: calc(var(--btn-h) - 4px); border: 0; background: transparent; font-weight: 600; padding: 0 4px; cursor: pointer; text-overflow: ellipsis; }
+
   footer { margin: 48px 0 32px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
 
@@ -171,7 +176,11 @@
     h1 { font-size: 24px; }
     .row { grid-template-columns: 22px minmax(0, 1fr) auto var(--btn-h); grid-template-areas: "state info len rm" "actions actions actions actions"; row-gap: 12px; }
     .actions { grid-auto-columns: minmax(0, 1fr); }
-    .actions .btn { padding: 0 8px; gap: 5px; }
+    .actions .btn { padding: 4px 6px; gap: 5px; height: auto; min-height: var(--btn-h); white-space: normal; line-height: 1.15; text-align: center; }
+    .tools { flex: none; }
+    .brand { min-width: 0; }
+    .lang { padding: 0 2px 0 9px; gap: 2px; }
+    .lang select { max-width: 6.2rem; }
     .tbtns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
     .head .group { width: 100%; }
     .head .group .btn { flex: 1; }
@@ -187,9 +196,10 @@
   <div class="wrap">
     <div class="brand">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg>
-      <span>Dashcam Converter <small>for Leapmotor</small></span>
+      <span>Dashcam Converter <small data-i18n="brand.for">for Leapmotor</small></span>
     </div>
     <div class="tools">
+      <label class="lang"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><select id="langSel" data-i18n-attr="aria-label:lang.label;title:lang.label" aria-label="Language" title="Language"></select></label>
       <button id="themeBtn" class="btn btn-icon" type="button"></button>
     </div>
   </div>
@@ -197,89 +207,89 @@
 
 <main class="wrap">
   <div class="intro">
-    <h1>Convert Leapmotor dashcam videos</h1>
-    <p>Turn the .h264 files from your car’s USB stick into MP4 videos that play anywhere. Lossless, and your videos never leave your device.</p>
+    <h1 data-i18n="intro.h1">Convert Leapmotor dashcam videos</h1>
+    <p data-i18n="intro.p">Turn the .h264 files from your car’s USB stick into MP4 videos that play anywhere. Lossless, and your videos never leave your device.</p>
   </div>
 
   <label id="drop">
     <!-- No accept filter: iOS and Android grey out the unknown .h264 type. Files are filtered by name in app.js. -->
     <input id="pick" type="file" multiple>
     <svg class="drop-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-    <span class="drop-title"><span class="mouse">Drop .h264 files here</span><span class="touch">Choose your .h264 files</span></span>
-    <span class="btn btn-primary" aria-hidden="true">Choose files</span>
-    <span class="drop-hint">You’ll find them on the USB stick from your car.</span>
+    <span class="drop-title"><span class="mouse" data-i18n="drop.mouse">Drop .h264 files here</span><span class="touch" data-i18n="drop.touch">Choose your .h264 files</span></span>
+    <span class="btn btn-primary" aria-hidden="true" data-i18n="drop.btn">Choose files</span>
+    <span class="drop-hint" data-i18n="drop.hint">You’ll find them on the USB stick from your car.</span>
   </label>
 
-  <section id="modeBox" aria-label="Options">
+  <section id="modeBox" aria-label="Options" data-i18n-attr="aria-label:opts.aria">
     <div class="modes">
-      <label><input type="radio" name="mode" value="lossless"><span><b>Lossless</b><small>Fast, original quality.</small></span></label>
-      <label><input type="radio" name="mode" value="edit" id="modeEdit"><span><b>Edit</b><small>Choose cameras, hide speed, date or VIN. Re-encodes, so it takes longer: how long depends on your device’s graphics chip (GPU).</small></span></label>
+      <label><input type="radio" name="mode" value="lossless"><span><b data-i18n="mode.lossless">Lossless</b><small data-i18n="mode.losslessDesc">Fast, original quality.</small></span></label>
+      <label><input type="radio" name="mode" value="edit" id="modeEdit"><span><b data-i18n="mode.edit">Edit</b><small data-i18n="mode.editDesc">Choose cameras, hide speed, date or VIN. Re-encodes, so it takes longer: how long depends on your device’s graphics chip (GPU).</small></span></label>
     </div>
     <div class="egrid">
       <div class="erow" id="losslessOpts">
-        <span class="elabel" id="lbl-cam">Camera</span>
+        <span class="elabel" id="lbl-cam" data-i18n="cam.label">Camera</span>
         <div class="echecks five" id="opt-cam" role="radiogroup" aria-labelledby="lbl-cam">
-          <label><input type="radio" name="cam" value="all"> All four</label>
-          <label><input type="radio" name="cam" value="front"> Front</label>
-          <label><input type="radio" name="cam" value="rear"> Rear</label>
-          <label><input type="radio" name="cam" value="left"> Left</label>
-          <label><input type="radio" name="cam" value="right"> Right</label>
+          <label><input type="radio" name="cam" value="all"> <span data-i18n="cam.all">All four</span></label>
+          <label><input type="radio" name="cam" value="front"> <span data-i18n="cam.front">Front</span></label>
+          <label><input type="radio" name="cam" value="rear"> <span data-i18n="cam.rear">Rear</span></label>
+          <label><input type="radio" name="cam" value="left"> <span data-i18n="cam.left">Left</span></label>
+          <label><input type="radio" name="cam" value="right"> <span data-i18n="cam.right">Right</span></label>
         </div>
-        <p class="rnote" id="camNote" hidden>Only changes what is shown. The file still contains all cameras. To really remove them, use Edit.</p>
+        <p class="rnote" id="camNote" data-i18n="cam.note" hidden>Only changes what is shown. The file still contains all cameras. To really remove them, use Edit.</p>
       </div>
       <div class="erow edit-only">
-        <span class="elabel" id="lbl-cams">Cameras</span>
+        <span class="elabel" id="lbl-cams" data-i18n="cams.label">Cameras</span>
         <div class="echecks" id="opt-cams" role="group" aria-labelledby="lbl-cams">
-          <label><input type="checkbox" value="front"> Front</label>
-          <label><input type="checkbox" value="rear"> Rear</label>
-          <label><input type="checkbox" value="left"> Left</label>
-          <label><input type="checkbox" value="right"> Right</label>
+          <label><input type="checkbox" value="front"> <span data-i18n="cam.front">Front</span></label>
+          <label><input type="checkbox" value="rear"> <span data-i18n="cam.rear">Rear</span></label>
+          <label><input type="checkbox" value="left"> <span data-i18n="cam.left">Left</span></label>
+          <label><input type="checkbox" value="right"> <span data-i18n="cam.right">Right</span></label>
         </div>
       </div>
       <div class="erow edit-only">
-        <span class="elabel" id="lbl-hide">Hide</span>
+        <span class="elabel" id="lbl-hide" data-i18n="hide.label">Hide</span>
         <div class="echecks" role="group" aria-labelledby="lbl-hide">
-          <label><input type="checkbox" id="opt-speed"> Speed</label>
-          <label><input type="checkbox" id="opt-date"> Date and time</label>
-          <label><input type="checkbox" id="opt-vin"> VIN</label>
+          <label><input type="checkbox" id="opt-speed"> <span data-i18n="hide.speed">Speed</span></label>
+          <label><input type="checkbox" id="opt-date"> <span data-i18n="hide.date">Date and time</span></label>
+          <label><input type="checkbox" id="opt-vin"> <span data-i18n="hide.vin">VIN</span></label>
         </div>
       </div>
       <div class="erow edit-only">
-        <span class="elabel" id="lbl-files">Files</span>
+        <span class="elabel" id="lbl-files" data-i18n="files.label">Files</span>
         <div class="echecks" role="group" aria-labelledby="lbl-files">
-          <label class="wide"><input type="checkbox" id="opt-separate"> Save each camera as a separate file</label>
+          <label class="wide"><input type="checkbox" id="opt-separate"> <span data-i18n="files.separate">Save each camera as a separate file</span></label>
         </div>
       </div>
       <div class="erow">
-        <label class="elabel" for="set-names">File names</label>
+        <label class="elabel" for="set-names" data-i18n="names.label">File names</label>
         <select id="set-names">
-          <option value="original">Original name from the car</option>
-          <option value="date">Date and time (yyyy-mm-dd hh-mm-ss.mp4)</option>
+          <option value="original" data-i18n="names.original">Original name from the car</option>
+          <option value="date" data-i18n="names.date">Date and time (yyyy-mm-dd hh-mm-ss.mp4)</option>
         </select>
       </div>
       <div class="erow">
-        <label class="elabel" for="set-clock">Time format</label>
+        <label class="elabel" for="set-clock" data-i18n="clock.label">Time format</label>
         <select id="set-clock">
-          <option value="auto">Automatic (device setting)</option>
-          <option value="24">24-hour (hh:mm)</option>
-          <option value="12">12-hour (hh:mm AM/PM)</option>
+          <option value="auto" data-i18n="clock.auto">Automatic (device setting)</option>
+          <option value="24" data-i18n="clock.24">24-hour (hh:mm)</option>
+          <option value="12" data-i18n="clock.12">12-hour (hh:mm AM/PM)</option>
         </select>
       </div>
     </div>
     <div class="eapply edit-only">
-      <button id="applyBtn" class="btn btn-primary" type="button" disabled>Apply</button>
+      <button id="applyBtn" class="btn btn-primary" type="button" data-i18n="apply.btn" disabled>Apply</button>
       <span id="applyState" aria-live="polite"></span>
     </div>
-    <p class="enote edit-only">Hidden parts are replaced by black, so they can’t be recovered. Hiding the date also removes it from the file and from file names.</p>
-    <p class="enote">Dates follow your device’s format. File names start with year-month-day, so they sort in recording order.</p>
-    <p id="editUnsupported" hidden>Your browser can’t re-encode video, so Edit is not available. Use Chrome, Edge or Safari.</p>
+    <p class="enote edit-only" data-i18n="note.hidden">Hidden parts are replaced by black, so they can’t be recovered. Hiding the date also removes it from the file and from file names.</p>
+    <p class="enote" data-i18n="note.dates">Dates follow your device’s format. File names start with year-month-day, so they sort in recording order.</p>
+    <p id="editUnsupported" data-i18n="edit.unsupported" hidden>Your browser can’t re-encode video, so Edit is not available. Use Chrome, Edge or Safari.</p>
   </section>
 
   <section id="tripsBox" class="block" hidden>
     <div class="head">
       <div>
-        <h2>Trips</h2>
-        <p>Clips recorded back to back, merged into one video.</p>
+        <h2 data-i18n="trips.h">Trips</h2>
+        <p data-i18n="trips.p">Clips recorded back to back, merged into one video.</p>
       </div>
     </div>
     <ul id="trips" class="rows"></ul>
@@ -288,22 +298,35 @@
   <section id="filesBox" class="block" hidden>
     <div class="head">
       <div>
-        <h2>Clips</h2>
+        <h2 data-i18n="clips.h">Clips</h2>
         <p id="summary" aria-live="polite"></p>
       </div>
       <div class="group">
-        <button id="removeAll" class="btn" type="button">Remove all</button>
-        <button id="saveAll" class="btn" type="button" disabled>Save all to folder…</button>
-        <button id="all" class="btn btn-primary" type="button" disabled>Download all</button>
+        <button id="removeAll" class="btn" type="button" data-i18n="removeAll">Remove all</button>
+        <button id="saveAll" class="btn" type="button" data-i18n="saveAll" disabled>Save all to folder…</button>
+        <button id="all" class="btn btn-primary" type="button" data-i18n="downloadAll" disabled>Download all</button>
       </div>
     </div>
     <ul id="list" class="rows"></ul>
   </section>
 
-  <footer>Runs entirely in your browser, nothing is uploaded. Free and <a href="https://github.com/Creativesz/leapmotor-dashcam-converter">open source</a>. Tested with the B05. Not affiliated with Leapmotor.</footer>
+  <footer data-i18n="footer" data-rich data-href="https://github.com/Creativesz/leapmotor-dashcam-converter">Runs entirely in your browser, nothing is uploaded. Free and <a href="https://github.com/Creativesz/leapmotor-dashcam-converter">open source</a>. Tested with the B05. Not affiliated with Leapmotor.</footer>
 </main>
 <script src="converter.js"></script>
 <script src="encoder.js"></script>
+<script src="i18n.js"></script>
+<script src="lang/en.js"></script>
+<script src="lang/nl.js"></script>
+<script src="lang/de.js"></script>
+<script src="lang/fr.js"></script>
+<script src="lang/es.js"></script>
+<script src="lang/it.js"></script>
+<script src="lang/pt.js"></script>
+<script src="lang/pl.js"></script>
+<script src="lang/sv.js"></script>
+<script src="lang/da.js"></script>
+<script src="lang/tr.js"></script>
+<script src="lang/zh.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

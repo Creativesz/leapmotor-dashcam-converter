@@ -32,6 +32,7 @@
 - [Lossless and Edit](#lossless-and-edit)
 - [Buttons](#buttons)
 - [Settings](#settings)
+- [Languages](#languages)
 - [Compatible Leapmotor models](#compatible-leapmotor-models)
 - [Supported browsers and devices](#supported-browsers-and-devices)
 - [Privacy](#privacy)
@@ -56,6 +57,7 @@
 | 👀 **Preview** | Watch any clip or trip in the page before saving it, and see when it was recorded. |
 | ✂️ **Trim** | Save only the part you need, still lossless. |
 | 📱 **Any device** | Computer, phone or tablet. Dates appear in your device's own format. |
+| 🌍 **12 languages** | English, Nederlands, Deutsch, Français, Español, Italiano, Português, Polski, Svenska, Dansk, Türkçe and 简体中文. Follows your device, or pick one at the top right. |
 | 🌗 **Light and dark mode** | Follows your device, or switch with the button at the top right. |
 
 ## How to use
@@ -126,7 +128,15 @@ In Lossless mode the video is cut without re-encoding, so the quality stays the 
 - **Trips** are named after their start and end time, for example `2026-01-01 12-00-00 to 12-15-00.mp4`. With original names, a trip is called `2026-01-01_120000Z+0100_trip.mp4`.
 - File names use `-` instead of `:` because `:` isn't allowed in file names on Windows.
 - File names always start with year-month-day, so they sort in recording order. With the 12-hour format, files from the same day don't sort in time order (`01-00-00 PM` comes before `11-00-00 AM`).
-- The time format also changes how times are shown on the page. Dates on the page always follow your device's language, for example `Jan 1, 2026` in the US and `1 jan 2026` in the Netherlands.
+- The time format also changes how times are shown on the page. Dates on the page follow your device's format, for example `Jan 1, 2026` in the US and `1 jan 2026` in the Netherlands. If you pick a language yourself, dates follow that language.
+
+## Languages
+
+The page is available in English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Danish, Turkish and Simplified Chinese. By default it follows your device or browser language. To change it, use the language menu at the top right (🌐); your choice is remembered, and **Automatic** goes back to following your device.
+
+File names always stay in English and numbers, whatever language you choose, so they sort and work the same everywhere.
+
+**Missing your language, or a translation that sounds wrong?** Adding or fixing one is a good first contribution, and no programming is needed. See [Translating](CONTRIBUTING.md#translating).
 
 ## Compatible Leapmotor models
 
@@ -221,9 +231,12 @@ There is no build step and there are no dependencies.
 | [`index.html`](index.html) | Page layout, styling and the Content-Security-Policy |
 | [`theme.js`](theme.js) | Applies the saved light/dark choice before the page is drawn |
 | [`app.js`](app.js) | User interface: file list, trips, settings, preview and saving |
+| [`i18n.js`](i18n.js) | Translation helper: language choice, placeholders, plurals |
+| [`lang/`](lang) | One file per language, with all texts of the page |
 | [`converter.js`](converter.js) | The conversion: H.264 parsing and MP4 writing, single-camera crop. Also works in Node.js |
 | [`encoder.js`](encoder.js) | Edit mode: camera layout, black boxes, re-encoding with WebCodecs |
 | [`test.js`](test.js) | Self-check against real recordings |
+| [`test-lang.js`](test-lang.js) | Checks that every language has all texts |
 
 To run the self-check (Node.js 18 or newer):
 
@@ -231,7 +244,7 @@ To run the self-check (Node.js 18 or newer):
 node test.js path/to/*.h264
 ```
 
-It converts every file, checks that the fast and the basic conversion produce identical frames, merges all files into one trip, checks trimming across clips, the >4 GB file layout, the single-camera crop, and the Edit mode layouts and black boxes. Re-encoding itself only runs in a browser and is checked by hand.
+`node test-lang.js` checks the translations (no files needed). `node test.js` converts every file, checks that the fast and the basic conversion produce identical frames, merges all files into one trip, checks trimming across clips, the >4 GB file layout, the single-camera crop, and the Edit mode layouts and black boxes. Re-encoding itself only runs in a browser and is checked by hand.
 
 To try the page locally, open `index.html` in your browser. No server is needed.
 

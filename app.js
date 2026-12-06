@@ -1,8 +1,10 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
+const t = LeapI18n.t;
+LeapI18n.init(); // picks the saved or device language and translates the page
 const list = $('list'), trips = $('trips'), drop = $('drop'), summary = $('summary'), allBtn = $('all');
 const TRIP_GAP_US = 10e6; // clips less than 10 s apart belong to the same trip
-const MP4_TYPE = { description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } };
+const mp4Type = () => ({ description: t('mp4.type'), accept: { 'video/mp4': ['.mp4'] } });
 const items = [];
 let queue = Promise.resolve();
 
@@ -27,7 +29,7 @@ const ICON = {
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 const isDark = () => (document.documentElement.dataset.theme || (darkQuery.matches ? 'dark' : 'light')) === 'dark';
 function paintThemeBtn() {
-  const label = isDark() ? 'Switch to light mode' : 'Switch to dark mode';
+  const label = t(isDark() ? 'theme.toLight' : 'theme.toDark');
   $('themeBtn').innerHTML = isDark() ? ICON.sun : ICON.moon;
   $('themeBtn').setAttribute('aria-label', label);
   $('themeBtn').title = label;
@@ -69,10 +71,11 @@ for (const key of Object.keys(settings)) {
 let dateFmt, tripFmt, timeFmt, hour12;
 function applyClock() {
   const opt = settings.clock === 'auto' ? {} : { hour12: settings.clock === '12' };
-  dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium', ...opt });
-  tripFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', ...opt });
-  timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: 'short', ...opt });
-  hour12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', ...opt }).resolvedOptions().hour12;
+  const loc = LeapI18n.locale(); // device format, unless a language was chosen
+  dateFmt = new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'medium', ...opt });
+  tripFmt = new Intl.DateTimeFormat(loc, { dateStyle: 'medium', timeStyle: 'short', ...opt });
+  timeFmt = new Intl.DateTimeFormat(loc, { timeStyle: 'short', ...opt });
+  hour12 = new Intl.DateTimeFormat(loc, { hour: 'numeric', ...opt }).resolvedOptions().hour12;
 }
 applyClock();
 
@@ -119,7 +122,7 @@ function paintApply() {
   const dirty = JSON.stringify(draft()) !== JSON.stringify({ cams: opts.cams, separate: opts.separate, hide: opts.hide });
   $('applyBtn').disabled = !dirty;
   $('applyState').className = dirty ? 'todo' : 'ok';
-  $('applyState').textContent = dirty ? 'Changes not applied yet' : '✓ Applied: saving uses these options';
+  $('applyState').textContent = t(dirty ? 'apply.todo' : 'apply.ok');
 }
 for (const b of camBoxes) b.addEventListener('change', () => { if (!camBoxes.some((y) => y.checked)) b.checked = true; paintApply(); }); // at least one camera
 for (const id of ['opt-separate', ...hideKeys.map((k) => 'opt-' + k)]) $(id).addEventListener('change', paintApply);
@@ -133,7 +136,7 @@ LeapEncoder.supported().then((ok) => {
 });
 
 function fmtDur(sec) {
-  const t = Math.round(sec), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = String(t % 60).padStart(2, '0');
+  const total = Math.round(sec), h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = String(total % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
@@ -180,17 +183,18 @@ function setRow(li, { state, title, sub, len = '' }) {
 
 // getName is called at click time, so a changed setting applies right away.
 function addButtons(li, files, getName) {
-  const actions = [['preview', 'Preview', ICON.play, preview], ['download', 'Download', ICON.download, download]];
-  if (canSaveAs) actions.push(['saveas', 'Save as…', ICON.folder, saveAs]);
+  const actions = [['preview', 'btn.preview', ICON.play, preview], ['download', 'btn.download', ICON.download, download]];
+  if (canSaveAs) actions.push(['saveas', 'btn.saveAs', ICON.folder, saveAs]);
   const box = li.querySelector('.actions');
   box.replaceChildren();
-  for (const [act, text, icon, fn] of actions) {
+  for (const [act, key, icon, fn] of actions) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn';
     btn.dataset.act = act;
     btn.innerHTML = icon + '<span></span>';
-    btn.lastChild.textContent = text;
+    btn.lastChild.dataset.i18n = key;
+    btn.lastChild.textContent = t(key);
     btn.onclick = () => fn(files, getName(), li, act, getName);
     box.appendChild(btn);
   }
@@ -212,14 +216,21 @@ function showClip(item) {
   labelButtons(item.li);
 }
 
+function paintSummary() {
+  const done = items.filter((i) => i.state === 'ok').length;
+  const failed = items.filter((i) => i.state === 'err').length;
+  const busy = items.length - done - failed;
+  const parts = [t('clips.ready', { n: done })];
+  if (failed) parts.push(t('clips.failed', { n: failed }));
+  if (busy) parts.push(t('clips.checking', { n: busy }));
+  summary.textContent = t('clips.summary', { count: t('clips.count', { n: items.length }), parts: parts.join(t('list.sep')) });
+}
+
 function refresh() {
   const done = items.filter((i) => i.state === 'ok').length;
   const failed = items.filter((i) => i.state === 'err').length;
   const busy = items.length - done - failed;
-  const parts = [`${done} ready`];
-  if (failed) parts.push(`${failed} failed`);
-  if (busy) parts.push(`${busy} checking`);
-  summary.textContent = `${items.length} clip${items.length === 1 ? '' : 's'}: ${parts.join(', ')}`;
+  paintSummary();
   $('filesBox').hidden = !items.length;
   allBtn.disabled = $('saveAll').disabled = busy > 0 || done === 0;
   if (!busy) renderTrips();
@@ -229,6 +240,8 @@ function rerender() {
   for (const item of items) if (item.state === 'ok') showClip(item);
   if (items.every((i) => i.state !== 'wait')) renderTrips();
 }
+
+const tripText = (tr) => ({ title: `${tripFmt.format(tr.first / 1000)} – ${timeFmt.format(tr.last / 1000)}`, sub: t('clips.count', { n: tr.count }) });
 
 function renderTrips() {
   const timed = items.filter((i) => i.state === 'ok' && i.info.startUs).sort((a, b) => a.info.startUs - b.info.startUs);
@@ -244,12 +257,9 @@ function renderTrips() {
   for (const [n, g] of groups.filter((x) => x.length > 1).entries()) {
     const first = g[0].info.startUs, last = endUs(g[g.length - 1].info);
     const li = row();
-    setRow(li, {
-      state: 'ok',
-      title: `${tripFmt.format(first / 1000)} – ${timeFmt.format(last / 1000)}`,
-      sub: `${g.length} clips`,
-      len: fmtDur((last - first) / 1e6),
-    });
+    li.trip = { first, last, count: g.length };
+    li.dataset.kind = 'trip';
+    setRow(li, { state: 'ok', ...tripText(li.trip), len: fmtDur((last - first) / 1e6) });
     const bar = document.createElement('div');
     bar.className = 'timeline';
     bar.setAttribute('aria-hidden', 'true');
@@ -265,22 +275,27 @@ function renderTrips() {
   $('tripsBox').hidden = !trips.children.length;
 }
 
+function paintRemove(item) {
+  item.rm.title = t('btn.remove');
+  item.rm.setAttribute('aria-label', t('btn.removeFile', { name: item.file.name }));
+}
+
 function add(files) {
   const videos = [...files].filter((f) => /\.(h264|264)$/i.test(f.name));
   if (!videos.length) {
-    alert('No .h264 files found. Choose the video files themselves (not a folder), from the dashcam folder on the USB stick.');
+    alert(t('alert.noFiles'));
     return;
   }
   videos.sort((a, b) => a.name.localeCompare(b.name)).forEach((file) => {
     if (items.some((i) => i.file.name === file.name && i.file.size === file.size)) return;
     const item = { file, li: row(), state: 'wait' };
-    setRow(item.li, { state: 'wait', title: file.name, sub: 'Waiting' });
+    setRow(item.li, { state: 'wait', title: file.name, sub: t('row.waiting') });
     const rm = document.createElement('button');
     rm.type = 'button';
     rm.className = 'btn btn-icon btn-quiet';
     rm.innerHTML = ICON.trash;
-    rm.title = 'Remove';
-    rm.setAttribute('aria-label', 'Remove ' + file.name);
+    item.rm = rm;
+    paintRemove(item);
     rm.onclick = () => remove([item]);
     item.li.querySelector('.rm').appendChild(rm);
     items.push(item);
@@ -321,7 +336,8 @@ $('removeAll').onclick = () => remove([...items]);
 
 async function check(item) {
   if (!items.includes(item)) return; // removed while waiting
-  setRow(item.li, { state: 'busy', title: item.file.name, sub: 'Checking…' });
+  item.checking = true;
+  setRow(item.li, { state: 'busy', title: item.file.name, sub: t('row.checking') });
   try {
     const info = LeapDashcam.convert(new Uint8Array(await item.file.arrayBuffer())).info;
     if (!items.includes(item)) return; // removed while checking
@@ -332,10 +348,22 @@ async function check(item) {
     showClip(item);
   } catch (e) {
     item.state = 'err';
-    setRow(item.li, { state: 'err', title: item.file.name, sub: 'Can’t convert: ' + e.message });
+    item.err = e.message;
+    setRow(item.li, { state: 'err', title: item.file.name, sub: t('row.cantConvert', { msg: tErr(item.err) }) });
   }
   refresh();
 }
+
+// Messages the converter and encoder throw, in the chosen language (unknown ones stay as they are).
+const ERR_KEYS = {
+  'Bad SPS': 'err.header', 'Unsupported or damaged video header': 'err.header', 'Crop area does not fit this video': 'err.header',
+  'No H.264 video found in this file': 'err.noVideo',
+  'These clips have different video settings and cannot be merged': 'err.settings',
+  'Video too long (over 13 hours)': 'err.tooLong',
+  'This browser can’t encode H.264 video': 'err.noEncode',
+  'No frames to encode': 'err.noFrames',
+};
+const tErr = (msg) => (ERR_KEYS[msg] ? t(ERR_KEYS[msg]) : msg);
 
 // --- Building and saving ---
 // Parsed clips keep only frame positions; the video data sits in Blobs or the original files.
@@ -407,18 +435,19 @@ async function withBusy(li, act, fn, cancellable = false) {
   const btn = li.querySelector(`.btn[data-act="${act}"]`);
   const html = btn.innerHTML, click = btn.onclick, ctrl = new AbortController();
   btns.forEach((b) => { b.disabled = true; });
-  btn.innerHTML = ICON.spinSmall + '<span>Preparing…</span>';
+  btn.innerHTML = ICON.spinSmall + '<span></span>';
+  btn.lastChild.textContent = t('busy.preparing');
   btn.setAttribute('aria-busy', 'true');
   if (cancellable) {
     btn.disabled = false;
-    btn.lastChild.textContent = 'Cancel';
+    btn.lastChild.textContent = t('busy.cancel');
     btn.onclick = () => ctrl.abort();
   }
-  const progress = (f) => { btn.lastChild.textContent = `Cancel ${Math.floor(f * 100)}%`; };
+  const progress = (f) => { btn.lastChild.textContent = t('busy.cancelPct', { pct: Math.floor(f * 100) }); };
   try {
     await fn(progress, ctrl.signal);
   } catch (e) {
-    if (e.name !== 'AbortError') alert('Error: ' + e.message); // AbortError: cancelled, or the save dialog was closed
+    if (e.name !== 'AbortError') alert(t('alert.error', { msg: tErr(e.message) })); // AbortError: cancelled, or the save dialog was closed
   } finally {
     btns.forEach((b) => { b.disabled = false; });
     btn.innerHTML = html;
@@ -456,7 +485,7 @@ async function pickAndSave(files, range, name, onProgress, signal) {
     await writeAll(dir, await build(files, range, onProgress, signal, o), name);
     return;
   }
-  const target = await showSaveFilePicker({ suggestedName: withSuffix(name, suffixNow(o)), types: [MP4_TYPE] });
+  const target = await showSaveFilePicker({ suggestedName: withSuffix(name, suffixNow(o)), types: [mp4Type()] });
   await writeTo(target, (await build(files, range, onProgress, signal, o))[0].blob);
 }
 
@@ -478,7 +507,7 @@ async function freeName(dir, name) { // never overwrite in "Save all": x.mp4 -> 
 allBtn.onclick = () => saveAll(null);
 $('saveAll').onclick = async () => {
   try { await saveAll(await showDirectoryPicker({ mode: 'readwrite' })); } catch (e) {
-    if (e.name !== 'AbortError') alert('Error: ' + e.message);
+    if (e.name !== 'AbortError') alert(t('alert.error', { msg: tErr(e.message) }));
   }
 };
 
@@ -501,7 +530,7 @@ async function saveAll(dir) {
 // --- Preview: one shared player with a close button, shown under the clicked row ---
 const previewBox = document.createElement('li');
 previewBox.className = 'preview';
-previewBox.innerHTML = `<div class="pbar"><span class="ptitle"></span><button type="button" class="btn">${ICON.close}<span>Close preview</span></button></div>`;
+previewBox.innerHTML = `<div class="pbar"><span class="ptitle"></span><button type="button" class="btn">${ICON.close}<span data-i18n="preview.close">Close preview</span></button></div>`;
 const player = document.createElement('video');
 player.controls = true;
 player.playsInline = true;
@@ -528,16 +557,17 @@ let previewSeq = 0;
 // --- Trim: cut the previewed clip or trip, without re-encoding ---
 const trimBar = document.createElement('div');
 trimBar.className = 'trim';
-trimBar.innerHTML = '<span class="trange">Trim <b></b> – <b></b></span><div class="tbtns"></div>'
-  + '<p class="thint">Play or scrub to a moment and click <b>Set start</b> or <b>Set end</b>. The cut begins at the nearest keyframe, up to a second earlier.</p>';
+trimBar.innerHTML = '<span class="trange"></span><div class="tbtns"></div><p class="thint"></p>';
 previewBox.appendChild(trimBar);
 let cur = null; // { files, clips, getName, from, to } of the video in the player; the name is asked at click time
-const [fromEl, toEl] = trimBar.querySelectorAll('.trange b');
-function paintTrim() { fromEl.textContent = fmtDur(cur.from); toEl.textContent = fmtDur(cur.to); }
+const rangeEl = trimBar.querySelector('.trange');
+function paintTrim() { LeapI18n.rich(rangeEl, t('trim.range', { from: fmtDur(cur.from), to: fmtDur(cur.to) })); }
+// The hint names the two buttons, so it is filled from their labels (also after a language change).
+function paintTrimHint() { LeapI18n.rich(trimBar.querySelector('.thint'), t('trim.hint', { start: t('trim.setStart'), end: t('trim.setEnd') })); }
 function setTrim(which) {
-  const t = player.currentTime;
-  if (which === 'from' ? t >= cur.to : t <= cur.from) { alert('The end must be after the start.'); return; }
-  cur[which] = t;
+  const now = player.currentTime; // not "t": that is the translation function
+  if (which === 'from' ? now >= cur.to : now <= cur.from) { alert(t('alert.endAfterStart')); return; }
+  cur[which] = now;
   paintTrim();
 }
 function trimName() {
@@ -547,29 +577,32 @@ function trimName() {
   return settings.names === 'date' && info.startUs ? spanName(info.startUs, endUs(info)) : name.replace(/\.mp4$/, '_trim.mp4');
 }
 const trimActions = [
-  ['tstart', 'Set start', '', () => setTrim('from')],
-  ['tend', 'Set end', '', () => setTrim('to')],
-  ['tdl', 'Download trimmed', ICON.download, () => {
+  ['tstart', 'trim.setStart', '', () => setTrim('from')],
+  ['tend', 'trim.setEnd', '', () => setTrim('to')],
+  ['tdl', 'trim.download', ICON.download, () => {
     const name = trimName(), range = { from: cur.from, to: cur.to }, files = cur.files;
     return withBusy(previewBox, 'tdl', async (p, s) => deliver(await build(files, range, p, s), name), editing());
   }],
 ];
 if (canSaveAs) {
-  trimActions.push(['tsave', 'Save trimmed as…', ICON.folder, () => {
+  trimActions.push(['tsave', 'trim.saveAs', ICON.folder, () => {
     const name = trimName(), range = { from: cur.from, to: cur.to }, files = cur.files;
     return withBusy(previewBox, 'tsave', (p, s) => pickAndSave(files, range, name, p, s), editing());
   }]);
 }
-for (const [act, text, icon, fn] of trimActions) {
+for (const [act, key, icon, fn] of trimActions) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'btn';
   btn.dataset.act = act;
   btn.innerHTML = icon + '<span></span>';
-  btn.lastChild.textContent = text;
+  btn.lastChild.dataset.i18n = key;
+  btn.lastChild.textContent = t(key);
   btn.onclick = fn;
   trimBar.querySelector('.tbtns').appendChild(btn);
 }
+
+paintTrimHint();
 
 function closePreview() {
   previewSeq++; // also cancels a preview that is still being prepared
@@ -605,3 +638,31 @@ $('pick').addEventListener('change', (e) => { add(e.target.files); e.target.valu
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); });
+
+// --- Language: dropdown in the header; Automatic follows the device ---
+const langSel = $('langSel');
+function fillLangSel() {
+  langSel.replaceChildren();
+  for (const [value, label] of [['auto', t('lang.auto')], ...LeapI18n.list()]) langSel.add(new Option(label, value));
+  langSel.value = LeapI18n.pref();
+}
+fillLangSel();
+langSel.addEventListener('change', () => LeapI18n.set(langSel.value));
+LeapI18n.onChange(() => {
+  LeapI18n.apply(previewBox); // the preview box is not in the page while closed
+  fillLangSel();
+  paintThemeBtn();
+  applyClock();
+  paintApply();
+  paintSummary();
+  paintTrimHint();
+  if (cur) paintTrim();
+  for (const li of trips.children) setRow(li, { state: 'ok', ...tripText(li.trip), len: li.querySelector('.len').textContent });
+  for (const item of items) {
+    paintRemove(item);
+    if (item.state === 'ok') showClip(item);
+    else if (item.state === 'err') setRow(item.li, { state: 'err', title: item.file.name, sub: t('row.cantConvert', { msg: tErr(item.err) }) });
+    else setRow(item.li, { state: item.checking ? 'busy' : 'wait', title: item.file.name, sub: t(item.checking ? 'row.checking' : 'row.waiting') });
+  }
+  for (const li of trips.children) labelButtons(li);
+});
