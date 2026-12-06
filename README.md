@@ -144,7 +144,8 @@ File names always stay in English and numbers, whatever language you choose, so 
 |---|---|
 | **B05** | ✅ Tested |
 | **C10** | ❓ Probably works (a script for C10 files exists, see [Credits](#credits-and-license)). Not tested with this tool yet |
-| **B10, C11, C16, T03, other models** | ❓ Not tested yet |
+| **B10** | ❓ Not tested yet |
+| **C11, C16, T03, other models** | ❓ Not tested yet |
 
 Leapmotor stores the dashcam as raw `.h264` files on the USB stick, so other models most likely work too. Please [send a model report](https://github.com/Creativesz/leapmotor-dashcam-converter/issues/new?template=model_report.yml) (works or not) and this table will be updated.
 
